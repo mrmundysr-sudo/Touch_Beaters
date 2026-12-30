@@ -1,0 +1,45 @@
+# The pit crew's art guide
+
+The two catalogs in `data/` are the content source. Keep the old IDs and order when updating a released build. The save uses IDs for parts, builds and best times, plus array positions for the current car and next stop. Back up test saves before changing those positions.
+
+## Swap artwork
+
+Use the same path and image format to replace an asset. Leave its Godot import metadata in place. Reimport with the editor before exporting. Color, transparency, silhouette and legibility matter more than adding detail below the size of a pixel on the track.
+
+| File | Contract |
+| --- | --- |
+| `art/title.webp` | A 2:1 landscape cover with the logo in the top left. Leave the lower left clear for controls. |
+| `art/icon.png` | Opaque 1024 px square with the subject away from the corners |
+| `art/cars/card0.webp` through `card4.webp` | Square garage portraits, roughly 512 px. Leave space for the number at top left. |
+| `art/cars/card5.webp` | Golden Piston artwork for the winner. This file is reserved. |
+| `art/cars/roof0.webp` through `roof4.webp` | Transparent top-down race bodies. Put the front bumper at the top. Center the car. A roughly 120 by 250 px canvas works well. |
+| `art/towns/view0.webp` through `view4.webp` | Panoramic town illustrations. The same file appears in race selection and on the horizon. |
+| `art/props/sheet.webp` | Transparent square atlas with a 4 by 4 grid in row order, indexed from zero |
+| `audio/clay.ogg` | Looping stereo garage and track music. Keep headroom for the engine and impacts. |
+
+The atlas rows are summer tree, pines, maple and cactus in row one. Row two contains the fair tent, water tower, granite and mesa. Row three contains the camper, crowd, headframe and barn. Row four contains lights, tires, azaleas and a peanut mascot.
+
+## Add a beater
+
+1. Copy an entry in `data/cars.json` and append it. Choose a unique lowercase ID and race number. Use fresh stems such as `card_rambler` and `roof_rambler` for the portrait and body. Store the corresponding WebPs in `art/cars/`. No extension goes in the catalog.
+2. Set the six-digit paint color, short name, category, classified price and two-line ad. Keep each line under about 36 characters.
+3. Tune speed, bite and mass on a 1 to 10 scale. Bite increases steering, grip and acceleration. Mass helps win shoving matches and costs acceleration. Pitch controls the engine note.
+4. Test the new car against a full grid and in the paint editor. The garage displays five choices per page. A race fields the player and four rivals.
+
+## Add a town
+
+1. Append a track in `data/tracks.json`. Give it an ID and panorama stem. Set the short labels, color palette, sign copy and one-line driving tip.
+2. Place points along the centerline in travel order on a 1280 by 720 canvas. The first point is the finish stripe. The normal grid spans 110 units behind the line. Leave that space clear. The curve closes automatically. Avoid duplicating the first point. Leave clearance above the lower controls at y=606 and below the instrument panel at y=75.
+3. Start with a width of 120. Allow one width between unrelated sections, except at deliberate intersections. The Dothan track uses its own crossing opening and contact check centered on (640, 350). See `arena.gd` and `heat.gd` before adding another crossing.
+4. Place jumps at fractions of a lap. Set mud and cans as pairs of lap fraction and signed offset from center. Positive offsets move to the driver's right. Prop entries give the atlas index, center x, center y and size. Board coordinates are the center of the infield sign. The grass array lists repeated decoration indices.
+5. Set a bounty description, a numeric goal and a matching counter from the heat model. Existing counters include hits, landings, cross_hits, slide in seconds, shots and bottles. The circuit uses catalog order. Update the five-town labels in `game/interface.gd` for a longer tour.
+6. Reimport, run the simulation and check both camera modes. Review every jump, pickup and sign from the driver's perspective. For a reshaped course use a new ID to prevent obsolete ghost paths from appearing.
+
+## Where gameplay lives
+
+- `game/road.gd` samples the route by distance and tracks the local segment through a crossing.
+- `game/heat.gd` simulates fixed 60 Hz driving, AI, contact, boosts and results.
+- `game/arena.gd` draws the stationary track and infield. `game/field.gd` draws cars, pickups, trails, ghost and debris.
+- `game/main.gd` coordinates touch, the camera, race states, awards and the circuit.
+- `game/garage.gd` manages local builds, upgrades and the profile backup.
+- `game/interface.gd` lays out menus and driving controls using the drawing helpers in `game/canvas.gd`.
