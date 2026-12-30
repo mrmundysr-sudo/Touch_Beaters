@@ -3,6 +3,10 @@ extends SceneTree
 var app
 var out = OS.get_environment("CAPTURE_PATH")
 func _initialize():
+	if out.is_empty() or not OS.get_cmdline_user_args().has("--smoke") or OS.get_environment("XDG_DATA_HOME").is_empty():
+		printerr("Set isolated XDG_DATA_HOME and CAPTURE_PATH and pass -- --smoke.")
+		quit(2)
+		return
 	call_deferred("run")
 
 func wait_draw():
@@ -73,6 +77,12 @@ func run():
 	while app.state=="race" and app.heat.time<65:app.race_tick(1.0/60)
 	app.set_state("result")
 	await photo("solo")
+	# Give the audio mixer time to release the last active voices before
+	# tearing down the entire test tree immediately after a results cue.
+	app.sound.music_on=false
+	app.sound.enabled=false
+	app.sound.mix(null,false,false,0.05)
+	await create_timer(0.35).timeout
 	app.queue_free()
 	await process_frame
 	quit()
