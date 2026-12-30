@@ -1,0 +1,50 @@
+name: Deliver Beaters Android 0.1.1
+on:
+  push:
+    branches: [delivery/android-0.1.1]
+    paths: ['.github/workflows/deliver-android-0.1.1.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: mrmundysr-sudo/Touch_Beaters
+    steps:
+      - name: Recover exact verified CI artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api repos/"$GH_REPO"/actions/artifacts/18244055675/zip > artifact.zip
+          echo '226cfb030f26e137c265aaf19b5c841258da28b9fa4ec1cc28fcac35635a3687  artifact.zip' | sha256sum -c -
+          unzip -q artifact.zip -d extracted
+          mapfile -t apks < <(find extracted -name '*.apk' -type f)
+          test "${#apks[@]}" = 1
+          cp "${apks[0]}" Touch-Beaters-0.1.1-arm64.apk
+          test "$(stat -c%s Touch-Beaters-0.1.1-arm64.apk)" -gt 40000000
+          tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          test -n "$tools"
+          "$tools" verify --print-certs Touch-Beaters-0.1.1-arm64.apk
+          "$(dirname "$tools")/aapt" dump badging Touch-Beaters-0.1.1-arm64.apk > badging.txt
+          grep -q "name='com.mundymorningstudios.touchbeaters' versionCode='2' versionName='0.1.1'" badging.txt
+          grep -q "native-code: 'arm64-v8a'" badging.txt
+          sha256sum Touch-Beaters-0.1.1-arm64.apk | tee Touch-Beaters-0.1.1-arm64.apk.sha256
+          stat -c '%n %s bytes' Touch-Beaters-0.1.1-arm64.apk
+      - name: Create authenticated draft delivery
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=test-0.1.1-build2
+          gh release create "$tag" Touch-Beaters-0.1.1-arm64.apk Touch-Beaters-0.1.1-arm64.apk.sha256 \
+            --draft --target 01f3775a8de68ba99175d38c670479a11be371ba \
+            --title 'Touch Beaters 0.1.1 (build 2) — Android test' \
+            --notes 'Original successful Android CI run 52756579550. Owner-only test APK for Touch Developer; do not publish.'
+          gh api --paginate repos/"$GH_REPO"/releases --jq '.[] | select(.tag_name=="test-0.1.1-build2" and .draft==true) | {id,tag_name,draft,assets:[.assets[]|{id,name,size,digest}]}'
+          asset="$(gh api --paginate repos/"$GH_REPO"/releases --jq '.[] | select(.tag_name=="test-0.1.1-build2" and .draft==true) | .assets[] | select(.name=="Touch-Beaters-0.1.1-arm64.apk") | .id')"
+          test -n "$asset"
+          gh api -H 'Accept: application/octet-stream' repos/"$GH_REPO"/releases/assets/"$asset" > verified.apk
+          cmp Touch-Beaters-0.1.1-arm64.apk verified.apk
+          echo 'Authenticated release download byte-for-byte verified.'
