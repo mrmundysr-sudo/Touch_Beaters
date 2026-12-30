@@ -2,7 +2,7 @@ name: Build Touch Beaters APK
 on:
   push:
     branches: [main, codex/touch-beaters]
-    paths-ignore: ['**/*.md', 'docs/**']
+    paths: ['game/**', 'art/**', 'data/**', 'fonts/**', 'audio/**', '*.tscn', 'project.godot', 'export_presets.cfg']
   workflow_dispatch:
 
 permissions:

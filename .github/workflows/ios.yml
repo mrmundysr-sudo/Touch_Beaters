@@ -2,7 +2,7 @@ name: Build Touch Beaters for iOS
 on:
   push:
     branches: [main, codex/touch-beaters]
-    paths: ['game/**', 'art/**', 'data/**', 'fonts/**', 'audio/**', '*.tscn', 'project.godot', 'export_presets.cfg']
+    paths: ['game/**', 'art/**', 'data/**', 'fonts/**', 'audio/**', '*.tscn', 'project.godot', 'export_presets.cfg', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 permissions:
@@ -60,16 +60,16 @@ jobs:
           name: Touch-Beaters-iPhone-unsigned
           path: build/ios/Touch-Beaters-iPhone-unsigned.ipa
           if-no-files-found: error
-      - name: Compile for iOS Simulator
+      - name: Compile for iOS Simulator (x86_64 in the 4.7.2 template)
         working-directory: build/ios
         run: |
           set -euo pipefail
           xcodebuild -project Beaters.xcodeproj -scheme Beaters -configuration Release \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/sim" \
-            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" build
+            ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" build
           ditto -c -k --keepParent "$RUNNER_TEMP/sim/Build/Products/Release-iphonesimulator/Beaters.app" Touch-Beaters-Simulator.zip
       - uses: actions/upload-artifact@v6
         with:
-          name: Touch-Beaters-Simulator
+          name: Touch-Beaters-Simulator-x86_64
           path: build/ios/Touch-Beaters-Simulator.zip
           if-no-files-found: error
