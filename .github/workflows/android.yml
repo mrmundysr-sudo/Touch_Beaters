@@ -2,7 +2,7 @@ name: Build Touch Beaters APK
 on:
   push:
     branches: [main, codex/touch-beaters]
-    paths: ['game/**', 'art/**', 'data/**', 'fonts/**', 'audio/**', '*.tscn', 'project.godot', 'export_presets.cfg', '.github/workflows/android.yml']
+    paths: ['game/**', 'art/**', 'data/**', 'fonts/**', 'audio/**', '*.tscn', 'project.godot', 'export_presets.cfg', '.github/workflows/android.yml', 'tests/android_smoke.sh']
   workflow_dispatch:
 
 permissions:
@@ -84,37 +84,7 @@ jobs:
           adb start-server
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
-          "$ANDROID_HOME/emulator/emulator" -avd beater -no-audio -no-window -no-snapshot -no-boot-anim -gpu swiftshader -camera-back none -camera-front none >build/qa/emulator.txt 2>&1 &
-          emulator_pid=$!
-          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
-          sleep 4
-          if ! kill -0 "$emulator_pid"; then tail -60 build/qa/emulator.txt; exit 1; fi
-          timeout 120 adb wait-for-device || { tail -60 build/qa/emulator.txt; exit 1; }
-          until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done
-          adb shell input keyevent 82
-          adb shell wm size 720x1560
-          adb shell wm density 260
-          adb install "$RUNNER_TEMP/smoke.apk"
-          adb logcat -c
-          adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
-          sleep 12
-          adb exec-out screencap -p > build/qa/menu.png
-          adb shell input tap 275 503
-          sleep 3
-          adb exec-out screencap -p > build/qa/events.png
-          adb shell input tap 1220 642
-          sleep 3
-          adb exec-out screencap -p > build/qa/intro.png
-          adb shell input tap 780 586
-          sleep 5
-          adb shell input swipe 174 641 175 641 340
-          adb shell input tap 1403 649
-          sleep 2
-          adb exec-out screencap -p > build/qa/race.png
-          adb logcat -d | grep -iE 'godot|touchbeaters|Fatal exception' > build/qa/android.txt || true
-          if grep -Ei 'SCRIPT ERROR:|FATAL EXCEPTION:|Parse Error:|Failed to load script' build/qa/android.txt; then exit 1; fi
-          file build/qa/*.png
-          adb shell pidof "$PACKAGE"
+          bash tests/android_smoke.sh
       - uses: actions/upload-artifact@v6
         if: always()
         with:

@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Run on a disposable, isolated CI virtual device only.
+set -euo pipefail
+: "${RUNNER_TEMP:?}" "${ANDROID_HOME:?}" "${PACKAGE:?}" "${GITHUB_ACTIONS:?}"
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+export LIBGL_ALWAYS_SOFTWARE=1
+export DISPLAY=:98
+Xvfb :98 -screen 0 1600x900x24 -nolisten tcp >"$RUNNER_TEMP/xvfb.log" 2>&1 &
+trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+
+# The old SwiftShader GLES implementation cannot link the canvas shaders.
+# Use Mesa, with an ANGLE fallback on runners without host GL support.
+for backend in lavapipe host swangle; do
+  qa="build/qa/$backend"
+  mkdir -p "$qa"
+  args=()
+  if [[ $backend == host ]]; then args=(-feature -Vulkan); fi
+  "$ANDROID_HOME/emulator/emulator" -avd beater -no-audio -no-window -no-snapshot -no-boot-anim \
+      -gpu "$backend" -no-metrics -camera-back none -camera-front none "${args[@]}" >"$qa/emulator.txt" 2>&1 &
+  emulator_pid=$!
+  sleep 5
+  if ! kill -0 "$emulator_pid"; then tail -35 "$qa/emulator.txt"; continue; fi
+  ready=0
+  for i in {1..55}; do
+    if ! kill -0 "$emulator_pid"; then break; fi
+    if timeout 6 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then ready=1; break; fi
+    sleep 2
+  done
+  if [[ $ready == 1 ]]; then
+    adb shell input keyevent 82
+    adb shell settings put secure immersive_mode_confirmations confirmed
+    adb shell wm size 720x1560
+    adb shell wm density 260
+    adb install -r "$RUNNER_TEMP/smoke.apk"
+    sleep 15
+    adb logcat -c
+    adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
+    sleep 18
+    adb shell dumpsys window | grep 'mCurrentFocus' || true
+    adb exec-out screencap -p > "$qa/menu.png"
+    if adb logcat -d -s godot:E | grep 'Program linking failed'; then
+      echo "Renderer unsupported on this virtual device. Retrying."
+    else
+      adb shell input tap 275 503
+      sleep 5
+      adb exec-out screencap -p > "$qa/events.png"
+      adb shell input tap 1220 642
+      sleep 5
+      adb exec-out screencap -p > "$qa/intro.png"
+      adb shell input tap 780 586
+      sleep 8
+      adb shell input swipe 174 641 175 641 340
+      adb shell input tap 1403 649
+      sleep 3
+      adb exec-out screencap -p > "$qa/race.png"
+      adb logcat -d | grep -iE 'godot|touchbeaters|Fatal exception' > "$qa/android.txt" || true
+      if grep -Ei 'SCRIPT ERROR:|FATAL EXCEPTION:|Parse Error:|Failed to load script|Program linking failed' "$qa/android.txt"; then exit 1; fi
+      file "$qa"/*.png
+      wc -c "$qa"/*.png
+      if [[ $(wc -c <"$qa/menu.png") -gt 200000 && $(wc -c <"$qa/race.png") -gt 120000 ]] &&
+         ! cmp -s "$qa/menu.png" "$qa/events.png" && ! cmp -s "$qa/intro.png" "$qa/race.png" &&
+         adb shell pidof "$PACKAGE"; then
+        echo "Rendered distinct screens with $backend"
+        exit 0
+      fi
+      echo "No visible progress in captured images."
+    fi
+  fi
+  tail -35 "$qa/emulator.txt"
+  adb emu kill || true
+  for i in {1..15}; do if ! kill -0 "$emulator_pid" 2>/dev/null; then break; fi; sleep 1; done
+  if kill -0 "$emulator_pid" 2>/dev/null; then kill "$emulator_pid" || true; fi
+  wait "$emulator_pid" || true
+done
+exit 1
