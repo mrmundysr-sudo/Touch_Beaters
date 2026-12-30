@@ -26,6 +26,10 @@ var return_to = "home"
 var options_from = "home"
 var ui
 var arena
+var scenery: SubViewport
+var scenery_image: Sprite2D
+const ART_SCALE = 1.6
+const ART_OFFSET = Vector2(280,20)
 var field
 var world
 var sound
@@ -57,8 +61,26 @@ func _ready():
 	audio_setup()
 	world = Node2D.new()
 	add_child(world)
+	# One offscreen pass per heat. Reuse a single texture for the clay, barriers,
+	# crowd and landscape even while the camera follows a moving car.
+	scenery = SubViewport.new()
+	scenery.size = Vector2i(2944,1216)
+	scenery.disable_3d = true
+	scenery.gui_disable_input = true
+	scenery.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(scenery)
 	arena = Arena.new()
-	world.add_child(arena)
+	arena.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	arena.position = ART_OFFSET * ART_SCALE
+	arena.scale = Vector2.ONE * ART_SCALE
+	scenery.add_child(arena)
+	scenery_image = Sprite2D.new()
+	scenery_image.centered = false
+	scenery_image.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	scenery_image.texture = scenery.get_texture()
+	scenery_image.position = -ART_OFFSET
+	scenery_image.scale = Vector2.ONE / ART_SCALE
+	world.add_child(scenery_image)
 	field = Field.new()
 	world.add_child(field)
 	world.hide()
@@ -138,6 +160,7 @@ func start_heat(retry=false):
 	if not retry: drive_seed = randi()
 	heat = Heat.new(track(),lineup(),garage.tune(),profile,mode==Solo,drive_seed)
 	arena.setup(heat.road)
+	scenery.render_target_update_mode = SubViewport.UPDATE_ONCE
 	ghost = garage.ghost() if mode==Solo else []
 	field.setup(self)
 	field.queue_redraw()
@@ -514,3 +537,4 @@ func _notification(what):
 		sound.song.stream_paused=true
 	if what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED]:
 		sound.song.stream_paused=false
+		if heat:scenery.render_target_update_mode = SubViewport.UPDATE_ONCE

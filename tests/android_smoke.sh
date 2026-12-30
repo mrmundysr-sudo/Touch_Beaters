@@ -50,10 +50,11 @@ for backend in lavapipe host swangle; do
       sleep 5
       adb exec-out screencap -p > "$qa/intro.png"
       adb shell input tap 780 586
-      sleep 8
+      sleep 10
+      adb exec-out screencap -p > "$qa/start.png"
       adb shell input swipe 174 641 175 641 340
       adb shell input tap 1403 649
-      sleep 3
+      sleep 9
       adb exec-out screencap -p > "$qa/race.png"
       adb logcat -d | grep -iE 'godot|touchbeaters|Fatal exception' > "$qa/android.txt" || true
       if grep -Ei 'SCRIPT ERROR:|FATAL EXCEPTION:|Parse Error:|Failed to load script|Program linking failed' "$qa/android.txt"; then exit 1; fi
@@ -61,6 +62,7 @@ for backend in lavapipe host swangle; do
       wc -c "$qa"/*.png
       if [[ $(wc -c <"$qa/menu.png") -gt 200000 && $(wc -c <"$qa/race.png") -gt 120000 ]] &&
          ! cmp -s "$qa/menu.png" "$qa/events.png" && ! cmp -s "$qa/intro.png" "$qa/race.png" &&
+         ! cmp -s "$qa/start.png" "$qa/race.png" &&
          adb shell pidof "$PACKAGE"; then
         echo "Rendered distinct screens with $backend"
         exit 0
