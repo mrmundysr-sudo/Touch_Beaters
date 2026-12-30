@@ -60,8 +60,29 @@ for backend in lavapipe host swangle; do
       adb shell input tap 767 300
       sleep 3
       adb exec-out screencap -p > "$qa/paint-82.png"
-      # Center of + with the emulator's landscape safe area.
-      adb shell input tap 1410 194
+      # Insets change with Android's cutout and navigation settings. Find
+      # the white + in the right-hand strip of this 1560 x 720 capture.
+      cat > "$RUNNER_TEMP/Plus.java" <<'JAVA'
+import java.io.File;
+import javax.imageio.ImageIO;
+class Plus {
+    public static void main(String[] args) throws Exception {
+        var image = ImageIO.read(new File(args[0]));
+        int left = 1510, right = 0;
+        for (int x = 1360; x < 1510; ++x) {
+            int pixel = image.getRGB(x, 192);
+            if ((pixel & 255) > 200 && ((pixel >> 8) & 255) > 200 && ((pixel >> 16) & 255) > 200) {
+                left = Math.min(left, x);
+                right = x;
+            }
+        }
+        if (right - left < 5 || right - left > 28) throw new AssertionError("Missing number button");
+        System.out.println((left + right) / 2);
+    }
+}
+JAVA
+      plus_x=$(java -Djava.awt.headless=true "$RUNNER_TEMP/Plus.java" "$qa/paint-82.png")
+      adb shell input tap "$plus_x" 194
       sleep 3
       adb exec-out screencap -p > "$qa/paint.png"
       if cmp -s "$qa/paint-82.png" "$qa/paint.png"; then
