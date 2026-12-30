@@ -1,0 +1,9 @@
+.godot/
+.DS_Store
+build/
+*.keystore
+*.p12
+*.mobileprovision
+*.apk
+*.ipa
+*.pck
