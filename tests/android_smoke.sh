@@ -57,13 +57,27 @@ for backend in lavapipe host swangle; do
       adb exec-out screencap -p > "$qa/wedge.png"
       adb shell input tap 229 533
       sleep 4
-      adb shell input tap 1449 193
       adb shell input tap 767 300
       sleep 3
+      adb exec-out screencap -p > "$qa/paint-82.png"
+      # Center of + with the emulator's landscape safe area.
+      adb shell input tap 1410 194
+      sleep 3
       adb exec-out screencap -p > "$qa/paint.png"
+      if cmp -s "$qa/paint-82.png" "$qa/paint.png"; then
+        echo "Race number tap had no visible effect"
+        exit 1
+      fi
       adb shell input tap 1100 646
       sleep 3
       adb exec-out screencap -p > "$qa/painted-garage.png"
+      # Inspect only the throwaway debug build on this blank CI emulator.
+      adb exec-out run-as "$PACKAGE" cat files/profile.json | python3 -c '
+import json, sys
+car = json.load(sys.stdin)["garage"]["wedge"]
+assert car["number"] == "83" and car["paint"] == "24dcd0", car
+print("Confirmed saved #83 and paint on Android")
+'
       adb shell input tap 1197 54
       sleep 2
       adb exec-out screencap -p > "$qa/bomb-shop.png"
