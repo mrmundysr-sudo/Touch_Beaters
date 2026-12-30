@@ -5,6 +5,16 @@ const LAP_COUNT = 3
 const TIMESTEP = 1.0/60
 const PLAYER = 0
 const POINTS = [10,7,5,3,1]
+const BOMB_LIMIT = 99
+const BLAST_RADIUS = 176.0
+const STUN_TIME = 1.2
+const BLAST_DELAY = 4.5
+var bombs = 0
+var drops = []
+var blast_wait = 0.0
+var blast_count = 0
+var blast_center = Vector2.ZERO
+var drop_rng = RandomNumberGenerator.new()
 var road
 var cars = []
 var player
@@ -50,7 +60,7 @@ func _init(track: Dictionary, roster:Array, upgrades:Array, settings:Dictionary,
 			"s":s,"lane":side, "lap":0, "finish":-1.0, "boost":1.0,"nitro":0.0,
 			"air":0.0, "hang":0.0, "z":0.0, "skid":0.0, "turn":0.0, "slide":0.0,
 			"cross_hits":0,"landings":0,"shots":0,"mud":false, "hit":0.0, "dents":0, "hits":0, "jumps":0, "bottles":0,
-			"max_s":s, "stuck":0.0, "safe":0.0, "cool":0.0, "wrong":0.0,
+			"max_s":s, "stuck":0.0, "safe":0.0, "cool":0.0, "wrong":0.0, "stun":0.0,
 			"choice":side,"think":rng.randf_range(0.6,1.6), "phase":rng.randf_range(0,TAU),
 			"attack":rng.randf_range(2.0,4.8), "pace":rng.randf_range(0.95,1.04),
 		}
@@ -59,6 +69,75 @@ func _init(track: Dictionary, roster:Array, upgrades:Array, settings:Dictionary,
 		cans.append({"pos":road.pos(a[0]*road.length,a[1]),"respawn":0.0})
 	player = cars[0]
 	rank = 1 if solo else 3
+	bombs = clampi(int(settings.get("bombs",0)),0,BOMB_LIMIT)
+	if not solo:
+		# Keep pickup randomness independent of AI lanes and throttle.
+		drop_rng.seed = race_seed ^ 92671
+		for i in 3:
+			drops.append({"pos":Vector2.ZERO,"wait":0.0,"life":0.0})
+			place_drop(i)
+
+func place_drop(i):
+	var drop = drops[i]
+	# Each third of the lap gets a random spot away from ramps and nitro.
+	for attempt in 24:
+		var s = (i+drop_rng.randf_range(0.12,0.88))*road.length/3.0
+		var p = road.pos(s,drop_rng.randf_range(-23.0,23.0))
+		var clear = p.distance_to(player.p)>155
+		for can in cans:
+			if can.pos.distance_to(p)<78:clear=false
+		for other in drops:
+			if other.life>0 and other.pos.distance_to(p)<145:clear=false
+		for jump in road.spec.jumps:
+			if absf(road.loop_delta(s,jump*road.length))<105:clear=false
+		if clear:
+			drop.pos=p
+			drop.life=drop_rng.randf_range(8.0,14.0)
+			drop.wait=0.0
+			return
+	drop.wait=0.6
+
+func in_range(c):
+	return c.id!=PLAYER and c.finish<0 and c.safe<=0 and c.stun<=0 and player.p.distance_squared_to(c.p)<=BLAST_RADIUS*BLAST_RADIUS
+
+func target_count():
+	var targets=0
+	for c in cars:
+		if in_range(c):targets+=1
+	return targets
+
+func tick_bombs(detonate):
+	blast_wait=maxf(0.0,blast_wait-TIMESTEP)
+	for i in drops.size():
+		var d = drops[i]
+		if d.life<=0:
+			d.wait-=TIMESTEP
+			if d.wait<=0:place_drop(i)
+			continue
+		d.life-=TIMESTEP
+		if bombs<BOMB_LIMIT and player.z<14 and d.pos.distance_squared_to(player.p)<900:
+			bombs+=1
+			d.life=0
+			events.append(["bomb",d.pos,true])
+		if d.life<=0:d.wait=drop_rng.randf_range(2.6,5.4)
+	if not detonate or blast_wait>0.0 or player.finish>=0:return
+	if bombs<=0 or target_count()==0:
+		events.append(["miss",player.p,true,"NO BOMBS" if bombs<=0 else "NO RIVALS IN RANGE"])
+		return
+	bombs-=1
+	blast_wait=BLAST_DELAY
+	blast_center=player.p
+	var count=0
+	for c in cars:
+		if not in_range(c):continue
+		c.stun=STUN_TIME
+		c.nitro=0.0
+		c.turn=0.0
+		c.stuck=0.0
+		c.v*=0.32
+		count+=1
+	blast_count+=count
+	events.append(["blast",blast_center,true,count])
 
 func reward(c,amount):
 	c.boost = minf(c.boost+amount,3.0)
@@ -251,15 +330,23 @@ func contact(a,b):
 			reward(c,0.67 if close>87 else 0.43)
 		events.append(["slam",(a.p+b.p)*0.5,a.id==0 or b.id==0,close])
 
-func tick(control:Array):
+func tick(control:Array,detonate:=false):
 	events.clear()
 	if complete: return
 	ticks += 1
 	time = ticks*TIMESTEP
 	for can in cans: can.respawn -= TIMESTEP
+	if not solo:tick_bombs(detonate)
 	for c in cars:
 		if c.finish>=0: continue
-		drive(c,control if c.id==0 else ai(c))
+		if c.stun>0:
+			# Cut throttle and steering. Gravity, contact and the track still apply.
+			c.stun=maxf(0.0,c.stun-TIMESTEP)
+			c.stuck=0.0
+			c.wrong=0.0
+			drive(c,[0.0,false,false,0.0])
+		else:
+			drive(c,control if c.id==0 else ai(c))
 	for i in range(cars.size()):
 		if cars[i].finish>=0: continue
 		for j in range(i+1,cars.size()):

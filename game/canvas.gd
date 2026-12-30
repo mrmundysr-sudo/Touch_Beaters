@@ -3,6 +3,9 @@ extends Node2D
 const Head = preload("res://fonts/barlow-condensed/head.ttf")
 const Big = preload("res://fonts/bebas-neue/display.ttf")
 const Pen = preload("res://fonts/caveat/ink.ttf")
+const Bomb = preload("res://art/bomb.webp")
+const VIOLET = Color("7535bd")
+const LILAC = Color("e7acff")
 const INK = Color("091821")
 const DARK = Color("102631")
 const PAPER = Color("fff0d2")
@@ -103,3 +106,7 @@ func time_text(t):
 	if t==null or t<=0 or t==INF: return "--.--"
 	var h = roundi(t*100)
 	return "%d:%02d.%02d" % [h/6000,(h/100)%60,h%100] if h>=6000 else "%02d.%02d" % [h/100,h%100]
+
+func readable_paint(car):
+	var color=Color(car.paint)
+	return color.lightened(0.55) if color.get_luminance()<0.26 else color

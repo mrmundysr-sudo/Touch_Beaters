@@ -20,7 +20,7 @@ func player(stream,db):
 
 func _ready():
 	rng.seed = 42
-	for name in ["engine","tires","hit","tap","boost","pickup","beep","start","finish","buy","thump"]:
+	for name in ["engine","tires","hit","tap","boost","pickup","beep","start","finish","buy","thump","blast"]:
 		clips[name] = make_sample(name)
 	for i in 7: voices.append(player(null,-10))
 	motor = player(clips.engine,-80)
@@ -32,6 +32,7 @@ func _ready():
 func make_sample(id):
 	var durations = {"engine":1.0,"tires":1.0,"hit":0.32,"tap":0.073,"boost":0.65,"pickup":0.29,"beep":0.17,"start":0.41,"finish":0.78,"buy":0.34,"thump":0.25}
 	var raw = PackedByteArray()
+	durations["blast"]=0.72
 	var count = int(RATE*durations[id])
 	raw.resize(count*2)
 	var low = 0.0
@@ -43,6 +44,9 @@ func make_sample(id):
 		var value = 0.0
 		var wave = t*TAU
 		match id:
+			"blast":
+				value = sin(wave*(105-66*u))*0.72*exp(-u*4.6)+low*1.6*exp(-u*3.8)+n*0.64*exp(-u*15)
+				if u>0.14:value+=low*0.44*exp(-(u-0.14)*6.0)
 			"engine":
 				var exhaust = wave*49+0.19*sin(wave*7)+0.12*sin(wave*15)
 				value = (0.42*sin(exhaust*2)+0.2*sin(exhaust*3)+0.17*sin(exhaust*4)+0.10*sin(exhaust*7)+low*0.38)*(0.84+0.14*sin(wave*24))

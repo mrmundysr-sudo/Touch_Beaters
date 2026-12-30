@@ -139,6 +139,88 @@ func test_garage():
 	for i in 3:verify(app.garage.buy(0),"buy")
 	verify(not app.garage.buy(0) and app.profile.cash==324,"limit and price")
 
+func test_liveries():
+	app.action("garage")
+	for i in 5:
+		app.action("pick"+str(i))
+		app.action("custom")
+		var key=["07","101","0","34","999"][i]
+		app.number_input.text=key
+		app.number_input.text_changed.emit(key)
+		app.garage.set_paint("f2c684")
+		verify(app.garage.custom_car.number==key and app.garage.custom_car.paint=="f2c684","immediate paint and race number")
+		if i==0:
+			app.action("number_up")
+			verify(app.garage.draft.number=="08","preserve leading zero")
+			app.action("number_down")
+		if i==4:
+			app.action("number_up")
+			verify(app.garage.draft.number=="0","number wraps")
+			app.garage.set_number("9x9!90")
+		app.action("save")
+		verify(app.garage.active().number==key,"save paint")
+	app.action("personal")
+	verify(app.garage.active().number=="82","factory finish")
+	app.action("personal")
+	app.action("custom")
+	app.garage.set_number("98")
+	app.back()
+	verify(app.garage.active().number=="999","cancel leaves saved number")
+	var loaded=Garage.new()
+	verify(loaded.car_at(0).number=="07" and loaded.car_at(4).number=="999","garage restore")
+	app.action("pick2")
+	app.back()
+
+func test_bombs():
+	var settings={"difficulty":1,"assist":true,"bombs":2}
+	var controls=[0.0,false,false,1.0]
+	for track in app.garage.tracks:
+		var sim=Heat.new(track,app.lineup(),[0,0,0],settings,false,123)
+		var alt=Heat.new(track,app.lineup(),[0,0,0],settings,false,369)
+		verify(sim.drops.size()==3 and sim.drops[0].pos!=alt.drops[0].pos,"randomized pickups")
+		for d in sim.drops:
+			verify(d.life>0,"placed on road")
+			for can in sim.cans:verify(can.pos.distance_to(d.pos)>=78,"clear of nitro")
+		var drop=sim.drops[0]
+		drop.pos=sim.player.p
+		sim.bombs=99
+		sim.tick(controls)
+		verify(sim.bombs==99 and drop.life>0,"full rack does not consume pickup")
+		sim.bombs=98
+		sim.tick(controls)
+		verify(sim.bombs==99 and drop.wait>0 and drop.life<=0,"pickup goes on cooldown")
+		drop.wait=0.001
+		sim.tick(controls)
+		verify(drop.life>0 and drop.pos.distance_to(sim.player.p)>150,"relocated pickup")
+		sim.cars[4].safe=0.3
+		sim.tick(controls,true)
+		verify(sim.bombs==98 and sim.blast_count==3 and sim.cars[1].stun>1.1,"blast hits nearby rivals")
+		verify(sim.cars[4].stun==0 and sim.player.stun==0,"player and respawn immune")
+		sim.tick(controls,true)
+		verify(sim.bombs==98,"single use during cooldown")
+		for j in 86:sim.tick(controls)
+		verify(sim.cars[1].stun==0 and sim.cars[1].v.length()>5,"opponents drive again")
+		sim.blast_wait=0
+		for j in range(1,5):sim.cars[j].safe=0.2
+		sim.tick(controls,true)
+		verify(sim.blast_wait==0 and sim.bombs==98,"no waste when out of range")
+		var solo=Heat.new(track,app.lineup(),[0,0,0],settings,true,123)
+		solo.tick(controls,true)
+		verify(solo.bombs==2 and solo.drops.is_empty(),"no solo drops")
+	var g=app.garage
+	g.profile.cash=50
+	verify(g.profile.bombs==2 and g.bomb_capacity()==2,"new inventory")
+	verify(not g.buy_bombs(-1) and not g.buy_bombs(3) and g.profile.cash==50,"purchase checks")
+	g.profile.cash=2500
+	app.action("garage")
+	app.action("bomb_shop")
+	app.action("max")
+	app.action("purchase")
+	verify(g.profile.bombs==99 and g.profile.cash==75 and not g.buy_bombs(1),"purchase cap")
+	verify(Garage.new().profile.bombs==99,"reload stock")
+	app.back()
+	print("Bomb purchases, pickups, stun, recovery, solo and capacity checked.")
+
 func test_flow():
 	app.action("race")
 	app.action("cup")
@@ -149,12 +231,20 @@ func test_flow():
 	app.controls=[[Rect2(10,600,120,100),"left"],[Rect2(1000,600,160,100),"nitro"]]
 	app.pointer(0,app.to_global(Vector2(60,630)),true)
 	app.pointer(1,app.to_global(Vector2(1080,630)),true)
+	app.controls.append([Rect2(500,600,100,100),"detonate"])
+	app.pointer(2,app.to_global(Vector2(550,630)),true)
 	app.race_tick(1.0/60)
+	verify(app.profile.bombs==98 and Garage.new().profile.bombs==98,"spending persists during race")
 	verify(app.held("left") and app.heat.player.nitro>0,"simultaneous steer and boost")
 	app.pointer(0,Vector2.ZERO,false)
 	app.action("pause")
 	verify(app.touches.is_empty(),"pause clears held controls")
-	app.action("resume")
+	var before=app.heat.player.s
+	app.action("custom")
+	app.garage.set_paint("2040e2")
+	app.garage.set_number("008")
+	app.action("save")
+	verify(app.state=="race" and app.heat.player.model.number=="008" and app.heat.player.s==before,"resume without changing race state")
 	for i in range(app.garage.tracks.size()):
 		verify(app.heat.road.spec.id==app.garage.tracks[i].id,"cup order")
 		app.countdown=0
@@ -191,6 +281,8 @@ func run():
 	test_driving()
 	test_contact()
 	test_bodies()
+	test_liveries()
+	test_bombs()
 	test_garage()
 	test_flow()
 	print("Failures ",failures)

@@ -27,7 +27,20 @@ The atlas rows are summer tree, pines, maple and cactus in row one. Row two cont
 4. Set `race_length` to the illustrated bumper-to-bumper length in track units. The default is 50. The artist can use 40–60, with a maximum width of 32. The texture sets the aspect ratio. Shadow, ghost, damage, tire marks and paint preview follow the drawing. Physics use the common contact model for every car.
 5. Set `lamps` to place the lights. The type can be `round`, `twins`, `popup` or `beam`. The x value measures the distance from the centerline to one light as a fraction of width. The y value measures from the top as a fraction of height. Switch on **Lights** in **View Lineup** to check both positions. Custom cutouts get beams only.
 6. For fine chrome that vanishes in the wide camera, add a `brightwork` polyline of normalized [x, y] points measured from the image's top left. See #71 for the V down its rear deck. Adjust or remove it when swapping artwork. User cutouts automatically skip this detail.
-7. Test the new car against a full grid and in the paint editor. The paint tool matches the hue of the catalog paint, so choose a swatch close to the illustrated body color. Both garage views display five choices per page. A race fields the player and four rivals.
+7. Add the model ID to `data/paint.json`. The paint shader matches the hue of the catalog paint or the optional hex `key` in this file. Use artwork with unnumbered doors and roofs when possible.
+8. Test both garage views, the paint editor and a full grid. The garage displays five choices per page. A race fields the player and four rivals.
+
+### Door and roof coordinates
+
+The editor renders two textures when the driver changes the paint or number. After saving, it builds mipmaps once for sharp details on the track. The source artwork stays intact. Each profile stores its number as a string so that 7, 07 and 007 remain distinct.
+
+- For the portrait, measure in a 435 by 435 square. Use `shell` for the body outline and `preserve` for windows, lights or other areas where the original ink should stay. Each polygon is a flat list of alternating x and y values in perimeter order. Avoid crossing edges.
+- Place the `door` plate using three x and y pairs in top-left, top-right, bottom-left order. Fit the plate over the original number. The fourth corner follows the slope of the first three.
+- For the overhead, measure against a 200 by 400 reference. Set `roof` to the left, top, right and bottom around the number. Leave both vertical edges on clean paint. The shader extends those two strips across the factory number and the editor draws the new digits on top.
+
+### Bomb balance
+
+The garage stores the shared stock, caps purchases at 99 and charges in-game cash. `game/heat.gd` defines the radius, cooldown, stun duration and random pickup placement. Each third of a lap gets a pickup that moves when collected or expired. A separate random stream keeps the driving simulation unchanged when nobody detonates a bomb.
 
 ## Add a town
 

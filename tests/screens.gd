@@ -39,7 +39,14 @@ func run():
 	await photo("wedge")
 	app.action("pick0")
 	app.action("custom")
+	app.number_input.text="07"
+	app.number_input.text_changed.emit("07")
+	app.garage.set_paint("b141ed")
 	await photo("custom")
+	app.action("save")
+	await photo("saved")
+	app.action("bomb_shop")
+	await photo("bombs")
 	app.action("back")
 	app.action("back")
 	app.action("go")
@@ -60,6 +67,9 @@ func run():
 		if i==0:
 			app.action("zoom")
 			await photo("close")
+			app.detonate=true
+			for j in 8:app.race_tick(1.0/60)
+			await photo("blast")
 			app.action("zoom")
 			app.action("pause")
 			await photo("pause")

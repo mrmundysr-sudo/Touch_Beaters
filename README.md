@@ -12,6 +12,8 @@ Tap **Let's Race → Quick Race → Start Race**. The gold ring follows your car
 
 - Tap **Boost** when the countdown turns gold for a free launch. During a race, one full bar buys a burst. Hit rivals, collect lightning bolts, land jumps or hold a slide to recharge.
 - Hold **Drift** to scrub speed and rotate into a bend. Release before accelerating out. A muddy patch will steal speed.
+- Start with two bombs. Collect the purple pickups or visit **Garage → Bombs** to buy more for $25 each. You can carry 99 across all cars. **Max** selects the most you can afford and carry. Check the total, then tap **Buy**.
+- Tap **Blast** or press **B** when the button turns purple. Rivals within about three car lengths lose power for 1.2 seconds. You can still bump them. Blasts take 4.5 seconds to recharge. Tapping without a target costs nothing. Ghost Run has no bombs.
 - A hit transfers momentum. Steel helps hold your line, tires improve bite and the hot cam raises top speed. Spend winnings at the pit stop between heats. Upgrades stay with that chassis.
 - Tap **Close** to follow the pack with a minimap. Tap **Wide** for the whole track. You can turn off steering assist or change the pace in Options.
 - Desktop controls use A and D or the arrow keys, Down or S to drift, Space for boost, C for the camera, P or Escape to pause and Enter to advance.
@@ -30,9 +32,11 @@ The towns inspire fictional courses. A circuit awards 10, 7, 5, 3 and 1 point in
 
 ## Bring a car from home
 
-Select a chassis in **Garage → Build My Car**. Change its name and choose a paint chip or a local photo. On iPhone, first save the image to the Touch Beaters folder in Files. Pick a JPG, PNG or WebP of up to 24 MiB. Use a brightly lit side shot with paint near the center for a good color match. Check the live race preview and adjust the paint if needed.
+Select a chassis in **Garage → Build My Car**. Type a number from one to three digits, including leading zeros, or tap + and −. Pick a swatch or drag hue, saturation and brightness. The door and roof update as you edit. Tap **Save My Car** to keep your changes. During a race, choose **Pause → Paint & Number → Save & Race** to return to the same spot. Cancel with the back arrow.
 
-The photo becomes a garage portrait. Its color transfers to the selected race body. For the actual shape of your car on the track, import a transparent overhead PNG, tightly framed with the hood pointing up. Use **Race the Cutout** for the full image. The underlying handling and collision shape follow the donor chassis. Each chassis has one custom slot. **Use Stock** and **Use Mine** switch between versions. Custom artwork stays in the local save. No account or server is needed.
+Each saved car can appear in the lineup, including when a rival drives it. Choose **Use Stock** to put its factory paint and number back. **Use Mine** restores your build.
+
+An optional JPG, PNG or WebP up to 24 MiB can supply your garage portrait and starting color. On iPhone, first save it to the Touch Beaters folder in Files. A brightly lit side shot with paint near the center works best. The game matches similar colors in the photo and puts a numbered plate in the corner. For the actual shape of your car on the track, import a transparent overhead PNG, tightly framed with the hood pointing up. Use **Race the Cutout** to add your number to its roof. Handling and collision shape follow the donor chassis. Each chassis has one custom slot. Artwork stays on your device.
 
 ## Build and test
 

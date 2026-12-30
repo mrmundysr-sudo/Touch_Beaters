@@ -1,8 +1,10 @@
 extends RefCounted
 const PAINTS = ["24dcd0","ff652d","eebe2a","b9ec48","ee478b","9b82ff","479afe","eee5cf","585c65"]
 const SaveFile = "user://profile.json"
+const BOMB_LIMIT = preload("res://game/heat.gd").BOMB_LIMIT
+const BOMB_PRICE = 25
 const DEFAULTS = {
-	"cash":0,"bounties":{},"tunes":{},"driver":0,"track":0,"garage":{},"custom":false,
+	"cash":0,"bombs":2,"bounties":{},"tunes":{},"driver":0,"track":0,"garage":{},"custom":false,
 	"music":true,"audio":true,"buzz":true,"assist":true,"difficulty":1,"zoom":false,
 	"best":{},"trophies":0,"starts":0,"wins":0,"hits":0,"cup":{},"help_seen":false
 }
@@ -16,6 +18,8 @@ var current_image
 var custom_car
 var palette = PAINTS.duplicate()
 var save_failed = false
+var cutout_cache
+var hsv=Vector3.ZERO
 
 func _init(read_save := true):
 	cars = JSON.parse_string(FileAccess.get_file_as_string("res://data/cars.json"))
@@ -40,8 +44,17 @@ func _init(read_save := true):
 	for k in ["track","driver","difficulty","cash","trophies","wins","hits","starts"]:
 		profile[k]=int(profile[k])
 	profile.driver = clampi(profile.driver,0,cars.size()-1)
+	profile.bombs = clampi(int(profile.bombs),0,BOMB_LIMIT)
 	profile.track = clampi(profile.track,0,tracks.size()-1)
-	if profile.custom: load_custom()
+	var driver=profile.driver
+	var was_custom=profile.custom
+	for i in cars.size():
+		if profile.garage.get(cars[i].id,{}).get("enabled",false):
+			profile.driver=i
+			load_custom()
+	profile.driver=driver
+	profile.custom=was_custom
+	if was_custom: load_custom()
 
 func save():
 	var out = FileAccess.open(SaveFile+".tmp",FileAccess.WRITE)
@@ -68,6 +81,18 @@ func active():
 		return built[base().id]
 	return base()
 
+func car_at(i):
+	if i==profile.driver:return active()
+	var id=cars[i].id
+	if profile.garage.get(id,{}).get("enabled",false):
+		return built.get(id,cars[i])
+	return cars[i]
+
+func select_car(i):
+	profile.driver=i
+	profile.custom=profile.garage.get(base().id,{}).get("enabled",false)
+	if profile.custom:load_custom()
+
 func tune():
 	var key = base().id
 	if not profile.tunes.has(key):profile.tunes[key]=[0,0,0]
@@ -83,6 +108,19 @@ func buy(i):
 	save()
 	return true
 
+func bomb_capacity():
+	return maxi(0,mini(BOMB_LIMIT-profile.bombs,int(profile.cash/BOMB_PRICE)))
+
+func buy_bombs(n:int):
+	if n<1 or n>bomb_capacity():return false
+	profile.cash-=n*BOMB_PRICE
+	profile.bombs+=n
+	save()
+	if save_failed:
+		profile.cash+=n*BOMB_PRICE
+		profile.bombs-=n
+	return not save_failed
+
 func load_custom():
 	var id = base().id
 	if not profile.garage.has(id):
@@ -90,20 +128,42 @@ func load_custom():
 		return
 	if not built.has(id):
 		edit()
+		custom_car.finalized=true
 		built[id] = custom_car
 	profile.custom = true
 
-func edit():
+func set_paint(code):
+	draft.paint=code
+	var c=Color(code)
+	hsv=Vector3(c.h,c.s,c.v)
+	refresh()
+
+func set_channel(i,amount):
+	hsv[i]=clampf(amount,0,1)
+	draft.paint=Color.from_hsv(hsv.x,hsv.y,hsv.z).to_html(false)
+	refresh()
+
+func set_number(code):
+	var clean=""
+	for digit in str(code):
+		if digit in "0123456789" and clean.length()<3:clean+=digit
+	draft.number=clean if not clean.is_empty() else base().number
+	refresh()
+	return clean
+
+func edit(from_stock:=false):
 	var id = base().id
-	draft = profile.garage.get(id,{"name":"BARN FIND","paint":PAINTS[3],"cutout":false,"file":""}).duplicate()
+	draft={"name":base().name,"paint":base().paint,"number":base().number,"cutout":false,"file":"","sample":base().paint}
+	if not from_stock:draft.merge(profile.garage.get(id,{}),true)
+	cutout_cache=null
 	photo = null
 	current_image = null
 	palette = PAINTS.duplicate()
 	if draft.file!="" and FileAccess.file_exists("user://"+draft.file):
 		photo=Image.load_from_file("user://"+draft.file)
 		if photo!=null:current_image = ImageTexture.create_from_image(photo)
-	if not palette.has(draft.paint):palette.append(draft.paint)
-	refresh()
+	if not palette.has(base().paint):palette.append(base().paint)
+	set_paint(draft.paint)
 
 func import_picture(path):
 	var file = FileAccess.open(path,FileAccess.READ)
@@ -121,6 +181,7 @@ func import_picture(path):
 		img.resize(maxi(1,roundi(img.get_width()*ratio)),maxi(1,roundi(img.get_height()*ratio)),Image.INTERPOLATE_LANCZOS)
 	img.convert(Image.FORMAT_RGBA8)
 	if not img.get_used_rect().has_area():return false
+	cutout_cache=null
 	photo = img
 	current_image = ImageTexture.create_from_image(photo)
 	draft.cutout = img.detect_alpha()!=Image.ALPHA_NONE and img.get_height()>img.get_width()
@@ -136,10 +197,10 @@ func import_picture(path):
 	var paint = Color("aaa39a")
 	if not colors.is_empty() and colors.values().max()>0.85:
 		paint=Color.from_hsv((colors.find_key(colors.values().max())+0.45)/16.0,0.79,0.94)
-	draft.paint = paint.to_html(false)
+	draft.sample=paint.to_html(false)
 	palette = PAINTS.duplicate()
-	palette.append(draft.paint)
-	refresh()
+	palette.append(draft.sample)
+	set_paint(draft.sample)
 	return true
 
 # Keep the illustrated waist, fender flares and overhangs at every scale.
@@ -155,35 +216,24 @@ func refresh():
 	custom_car.paint = draft.paint
 	custom_car.tag = "OWNER BUILT  /  "+base().tag
 	custom_car.ad = "Built in your own garage.\nAny dents from here are yours."
-	if current_image:
-		custom_car.portrait = current_image
-	if draft.cutout and photo:
-		var cutout = photo.get_region(photo.get_used_rect())
-		var factor = 250.0/maxi(cutout.get_width(),cutout.get_height())
-		cutout.resize(maxi(1,roundi(cutout.get_width()*factor)),maxi(1,roundi(cutout.get_height()*factor)),Image.INTERPOLATE_LANCZOS)
-		cutout.generate_mipmaps()
-		custom_car.sprite = ImageTexture.create_from_image(cutout)
+	custom_car.number=draft.number
+	custom_car.source_color=base().paint
+	custom_car.sample=draft.sample
+	custom_car.has_photo=current_image!=null
+	custom_car.cutout=draft.cutout and photo!=null
+	if current_image:custom_car.portrait = current_image
+	if custom_car.cutout:
+		if not cutout_cache:
+			var cutout = photo.get_region(photo.get_used_rect())
+			var factor = 250.0/maxi(cutout.get_width(),cutout.get_height())
+			cutout.resize(maxi(1,roundi(cutout.get_width()*factor)),maxi(1,roundi(cutout.get_height()*factor)),Image.INTERPOLATE_LANCZOS)
+			cutout.generate_mipmaps()
+			cutout_cache=ImageTexture.create_from_image(cutout)
+		custom_car.sprite = cutout_cache
 		custom_car.race_size = body_size(custom_car)
-		# A photo has its own lights. Only cast a beam from its leading edge.
 		custom_car.lamps = {"type":"beam","x":0.25,"y":0.04}
 		custom_car.trim = PackedVector2Array()
-	else:
-		# Match the body hue so tinted glass, white tops and primer stay intact.
-		var paint = Color(draft.paint)
-		var source_hue = Color(base().paint).h
-		var image = base().sprite.get_image()
-		image.clear_mipmaps()
-		image.convert(Image.FORMAT_RGBA8)
-		for y in range(image.get_height()):
-			for x in range(image.get_width()):
-				var c = image.get_pixel(x,y)
-				if c.a<0.1 or c.v<0.18 or c.s<0.36:continue
-				var delta_hue = absf(c.h-source_hue)
-				if minf(delta_hue,1.0-delta_hue)<0.072:
-					var col = Color.from_hsv(paint.h,paint.s,clampf(c.v*paint.v*1.12,0.07,1.0),c.a)
-					image.set_pixel(x,y,col)
-		image.generate_mipmaps()
-		custom_car.sprite = ImageTexture.create_from_image(image)
+	custom_car.originals=[custom_car.portrait,custom_car.sprite]
 
 func commit():
 	if photo:
@@ -191,6 +241,8 @@ func commit():
 		if photo.save_png("user://"+draft.file)!=OK:return false
 	else:
 		draft.file = ""
+	draft.enabled=true
+	custom_car.finalized=true
 	profile.garage[base().id] = draft.duplicate()
 	built[base().id] = custom_car
 	profile.custom = true

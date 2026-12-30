@@ -48,6 +48,11 @@ var camera_scale = 1.0
 var touches = {}
 var fire = false
 var name_input
+var number_input
+var paint_shop
+var editing_heat = false
+var detonate = false
+var order = 1
 var dialog
 var controls = []
 var pressed = {}
@@ -60,6 +65,11 @@ func _ready():
 	testing = OS.get_cmdline_user_args().has("--smoke")
 	garage = Garage.new(not testing)
 	profile = garage.profile
+	if DisplayServer.get_name()!="headless":
+		paint_shop=preload("res://game/paint_shop.gd").new()
+		add_child(paint_shop)
+		paint_shop.ready_to_race.connect(func():
+			if field and heat:field.queue_redraw())
 	audio_setup()
 	world = Node2D.new()
 	add_child(world)
@@ -121,9 +131,12 @@ func set_state(next):
 	touches.clear()
 	frame = 0
 	fire=false
+	detonate=false
 	timer = 0
 	world.visible = state in ["race","pause","finish","help","abandon"] or (state=="options" and options_from=="pause")
 	if state!="custom" and name_input:
+		number_input.queue_free()
+		number_input=null
 		name_input.queue_free()
 		name_input=null
 	ui.queue_redraw()
@@ -143,8 +156,9 @@ func track():
 func lineup():
 	var current = garage.active()
 	var entries = [current]
-	var pool = garage.cars.duplicate()
-	pool.erase(garage.base())
+	var pool = []
+	for i in garage.cars.size():
+		if i!=profile.driver:pool.append(garage.car_at(i))
 	# A seeded rotation keeps the same opponents for a tour and rotates the grid.
 	var first = 0 if mode==Cup else posmod(profile.track,pool.size())
 	for j in mini(4,pool.size()):
@@ -225,7 +239,20 @@ func tally():
 func race_effects():
 	for e in heat.events:
 		if e[0] in ["slam","land","wall","can"]:field.burst(e[1],e[0])
-		if e[0]=="rescue":
+		if e[0]=="bomb":
+			field.burst(e[1],"bomb")
+			show_message("BOMB PICKUP   +1",0.85)
+			sound.play("pickup",-7.0,0.78)
+			buzz(16)
+		elif e[0]=="blast":
+			field.burst(e[1],"blast")
+			sound.play("blast",-4.0)
+			buzz(68)
+			shock=0.15
+			show_message("STALLED   ×%d"%e[3],1.0)
+		elif e[0]=="miss":
+			show_message(e[3],0.8)
+		elif e[0]=="rescue":
 			show_message("BACK IN IT!",0.8)
 		elif e[0]=="lap":
 			if not heat.complete:show_message("FINAL LAP!" if heat.player.lap==heat.laps-1 else "LAP 2   /   %.2f s" % e[2])
@@ -272,7 +299,11 @@ func race_tick(dt):
 		return
 	var steer = float(held("right"))-float(held("left"))
 	var drift = held("drift")
-	heat.tick([steer,drift,fire,1.0])
+	heat.tick([steer,drift,fire,1.0],detonate)
+	detonate=false
+	if not heat.solo and heat.bombs!=profile.bombs:
+		profile.bombs=heat.bombs
+		garage.save()
 	fire = false
 	race_effects()
 	var t=heat.road.spec
@@ -316,6 +347,14 @@ func _process(dt):
 	advance(dt)
 
 func advance(dt):
+	if paint_shop:
+		if state=="custom":
+			paint_shop.render(garage.custom_car)
+		else:
+			for car in garage.built.values():
+				if not car.get("baked",false):
+					paint_shop.render(car)
+					break
 	clock+=dt
 	frame+=dt
 	if state=="lineup":
@@ -340,7 +379,8 @@ func locked():
 	return mode==Cup and not profile.cup.is_empty() and (state=="events" or return_to in ["events","result"])
 
 func open_custom():
-	garage.edit()
+	editing_heat=state=="pause"
+	garage.edit(editing_heat and not profile.custom)
 	set_state("custom")
 	name_input=LineEdit.new()
 	name_input.max_length=15
@@ -352,14 +392,36 @@ func open_custom():
 	name_input.add_theme_color_override("font_color",ui.PAPER)
 	name_input.text_submitted.connect(func(_value):name_input.release_focus())
 	add_child(name_input)
+	number_input=LineEdit.new()
+	number_input.max_length=3
+	number_input.text=garage.draft.number
+	number_input.placeholder_text=garage.base().number
+	number_input.virtual_keyboard_type=LineEdit.KEYBOARD_TYPE_NUMBER
+	number_input.alignment=HORIZONTAL_ALIGNMENT_CENTER
+	number_input.add_theme_font_override("font",ui.Big)
+	number_input.add_theme_font_size_override("font_size",45)
+	number_input.add_theme_color_override("font_color",ui.GOLD)
+	number_input.select_all_on_focus=true
+	number_input.text_changed.connect(func(code):
+		var clean=garage.set_number(code)
+		if clean!=code:
+			number_input.text=clean
+			number_input.caret_column=clean.length())
+	number_input.text_submitted.connect(func(_value):number_input.release_focus())
+	add_child(number_input)
 	move_name()
 
 func move_name():
-	name_input.position=Vector2(maxf(screen_w*0.5-54,margin+520),143)
-	name_input.size=Vector2(screen_w-margin-name_input.position.x-30,60)
+	var x=maxf(screen_w*0.5-54,margin+520)
+	var right=screen_w-margin-30
+	name_input.position=Vector2(x,162)
+	name_input.size=Vector2(right-x-263,64)
+	number_input.position=Vector2(right-171,162)
+	number_input.size=Vector2(102,64)
 
 func browse():
 	if name_input:name_input.release_focus()
+	if number_input:number_input.release_focus()
 	if DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE) and not testing:
 		var res = DisplayServer.file_dialog_show("Choose your car","","",false,DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,PackedStringArray(["*.jpg,*.png,*.jpeg,*.webp;Car photos;image/jpeg,image/png,image/webp"]),picked)
 		if res==OK:return
@@ -385,15 +447,12 @@ func action(key):
 		if locked():return
 		var index = int(key.substr(4))
 		if index!=profile.driver:
-			profile.driver=index
-			profile.custom=false
+			garage.select_car(index)
 			garage.save()
 		if state=="lineup":set_state("garage")
 		return
 	if key.begins_with("color"):
-		garage.draft.paint=garage.palette[int(key.substr(5))]
-		garage.draft.cutout=false
-		garage.refresh()
+		garage.set_paint(garage.palette[int(key.substr(5))])
 		return
 	if key.begins_with("buy"):
 		var i=int(key.substr(3))
@@ -404,6 +463,26 @@ func action(key):
 		else:show_message("EARN CASH IN ANY RACE",1.25)
 		return
 	match key:
+		"number_up","number_down":
+			var code=garage.draft.number
+			var n=posmod(int(code)+(1 if key=="number_up" else -1),1000)
+			number_input.text=str(n).pad_zeros(code.length() if code.begins_with("0") else 1)
+			garage.set_number(number_input.text)
+		"bomb_shop":
+			order=mini(1,garage.bomb_capacity())
+			set_state("bomb_shop")
+		"less","plus","five","max":
+			var n=garage.bomb_capacity()
+			if n>0:
+				order=clampi(n if key=="max" else order+{"less":-1,"plus":1,"five":5}[key],1,n)
+		"purchase":
+			if garage.buy_bombs(order):
+				set_state("garage")
+				sound.play("buy")
+				buzz(22)
+				show_message("%d BOMBS LOADED"%profile.bombs,1.0)
+			else:
+				show_message("BOMB RACK FULL" if profile.bombs==garage.BOMB_LIMIT else "EARN CASH IN A RACE")
 		"back","back_select": back()
 		"race":
 			mode=Cup if not profile.cup.is_empty() else Quick
@@ -424,6 +503,7 @@ func action(key):
 		"personal":
 			if profile.custom:profile.custom=false
 			else:garage.load_custom()
+			profile.garage[garage.base().id].enabled=profile.custom
 			garage.save()
 		"choose":browse()
 		"more":garage_page=(garage_page+1)%ceili(garage.cars.size()/5.0)
@@ -439,7 +519,15 @@ func action(key):
 			var title=name_input.text.strip_edges().to_upper()
 			garage.draft.name = title if not title.is_empty() else "BARN FIND"
 			garage.refresh()
-			if garage.commit():set_state("garage")
+			if garage.commit():
+				if editing_heat:
+					heat.player.model=garage.active()
+					if mode==Cup and not profile.cup.is_empty():
+						profile.cup.custom=true
+						garage.save()
+					field.queue_redraw()
+					set_state("race")
+				else:set_state("garage")
 			else:show_message("COULD NOT SAVE CAR")
 		"go":start_heat()
 		"retry":start_heat(true)
@@ -475,7 +563,8 @@ func back():
 	match state:
 		"race":set_state("pause")
 		"pause":set_state("race")
-		"custom","lineup":set_state("garage")
+		"custom":set_state("pause" if editing_heat else "garage")
+		"lineup","bomb_shop":set_state("garage")
 		"garage":set_state(return_to)
 		"options":set_state(options_from)
 		"confirm","help","result":set_state("events")
@@ -492,10 +581,24 @@ func hit_test(p):
 func pointer(id,point,down,drag=false):
 	var p = to_local(point)
 	var key=hit_test(p)
+	if state=="custom":
+		if down and not drag and not key.is_empty():
+			name_input.release_focus()
+			number_input.release_focus()
+		var slider=pressed.get(id,"") if drag or not down else key
+		if slider.begins_with("slider"):
+			if down:
+				pressed[id]=slider
+				var bar=ui.paint_bar(int(slider.right(1)))
+				garage.set_channel(int(slider.right(1)),(p.x-bar.position.x)/bar.size.x)
+			else:pressed.erase(id)
+			return
 	if state=="race":
 		if down:
 			if key=="pause" and not drag:action("pause")
 			elif key=="zoom" and not drag:action("zoom")
+			elif key=="detonate":
+				if not drag and countdown<=0 and not heat.solo:detonate=true
 			else:
 				if key=="nitro" and touches.get(id,"")!="nitro":fire=true
 				touches[id]=key
@@ -516,11 +619,13 @@ func _input(e):
 	elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:pointer(-1,e.position,e.pressed)
 	elif e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_LEFT:pointer(-1,e.position,true,true)
 	elif e is InputEventKey and e.pressed and not e.echo:
-		if name_input and name_input.has_focus():return
+		if name_input and (name_input.has_focus() or number_input.has_focus()):return
 		match e.keycode:
 			KEY_ESCAPE:back()
 			KEY_SPACE:
 				if state=="race":fire=true
+			KEY_B:
+				if state=="race" and countdown<=0 and not heat.solo:detonate=true
 			KEY_P:
 				if state in ["race","pause"]:back()
 			KEY_C:

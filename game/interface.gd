@@ -75,6 +75,7 @@ func _draw():
 		"home": home()
 		"events": events()
 		"garage": garage()
+		"bomb_shop": bomb_shop()
 		"lineup": lineup_view()
 		"custom": custom()
 		"race": hud()
@@ -177,7 +178,7 @@ func events():
 	var car=shop.active()
 	portrait(car,rx+(rw-s)/2,145,s)
 	label(car.name,rx+rw/2,409,38,PAPER,Big,1,rw)
-	label("#"+car.number+"   /   "+car.tag,rx+rw/2,447,22,Color(car.paint),Head,1,rw)
+	label("#"+car.number+"   /   "+car.tag,rx+rw/2,447,22,readable_paint(car),Head,1,rw)
 	button("garage","PIT STOP" if tour else "CHANGE CAR",rx,493,rw,68,SLATE,32)
 	if active!=2 and t.has("bounty"):
 		label(t.brief,m,620,26,PAPER,Head,0,u*0.59)
@@ -190,8 +191,10 @@ func events():
 
 func garage():
 	bg()
-	header("THE BONEYARD","PIT STOP" if g.locked() else "ALL RIDES READY",true)
+	header("THE BONEYARD","",true)
 	button("lineup","VIEW LINEUP",m+402,26,182,57,TEAL,29)
+	button("bomb_shop","     BOMBS   %02d"%p.bombs,w-m-408,26,187,57,VIOLET,28)
+	image_rect(Bomb,w-m-404,30,49,49)
 	var car=shop.active()
 	var lx=m+6
 	var sx=336.0
@@ -204,7 +207,7 @@ func garage():
 	slab(lx+2,127,117,49,GOLD)
 	label("#"+car.number,lx+59,151,37,INK,Big,1)
 	label(car.name,mid,155,51,PAPER,Big,0,data_width)
-	label(car.tag,mid,199,23,Color(car.paint),Head,0,data_width)
+	label(car.tag,mid,199,23,readable_paint(car),Head,0,data_width)
 	box(mid,228,data_width,108,Color("f9e2b4"))
 	box(mid,227,data_width,3,GOLD)
 	label("CLASSIFIEDS   /   $%d OBO"%car.price,mid+12,247,18,Color("8d351d"),Head,0,data_width-22)
@@ -240,7 +243,7 @@ func garage():
 	var slot=(u-(108 if scroll else 0))/mini(5,shop.cars.size())
 	if scroll:button("more","MORE",w-m-92,591,88,90,SLATE,25)
 	for i in range(g.garage_page*5,mini(shop.cars.size(),g.garage_page*5+5)):
-		var a=shop.cars[i]
+		var a=shop.car_at(i)
 		var x=m+slot*(i%5)
 		var selected=i==p.driver
 		var locked=g.locked() and not selected
@@ -271,7 +274,7 @@ func lineup_view():
 	for j in count:
 		var i = start+j
 		var selected = p.driver==i
-		var a = shop.active() if selected else shop.cars[i]
+		var a = shop.car_at(i)
 		var left = m+slot*j
 		var mid = left+slot/2
 		var x = Vector2(mid,346)
@@ -294,43 +297,113 @@ func lineup_view():
 		headlights(a,x,zoom,g.lamp_lift,minf(111,x.y-a.race_size.y*zoom*0.5-126))
 		box(left+3,553,slot-6,123,GOLD if selected else DARK)
 		var ink = INK if selected else PAPER
-		label("#"+a.number,mid,579,25,INK if selected else Color(a.paint),Head,1,slot-20)
+		label("#"+a.number,mid,579,25,INK if selected else readable_paint(a),Head,1,slot-20)
 		label(a.name,mid,618,37,ink,Big,1,slot-19)
 		label(a.tag,mid,654,19,INK if selected else FADE,Head,1,slot-21)
 		if not locked:zone("pick"+str(i),left,144,slot,535)
 
+func paint_bar(index):
+	var left=maxf(center-54,m+508)+113
+	return Rect2(left,352+index*63,w-m-18-left-21,23)
+
 func custom():
 	bg()
-	header("BUILD MY CAR","ONE CUSTOM BUILD PER CHASSIS")
+	header("BUILD MY CAR","PIT STOP   /   RACE PAUSED" if g.editing_heat else "ONE CUSTOM BUILD PER CHASSIS")
 	var a=shop.custom_car
 	var rx=maxf(center-54,m+508)
 	var width=w-m-rx-18
-	var x=m+16
-	var pal=shop.palette
+	var x=m+11
 	portrait(a,x,150,316)
-	draw_body(a,Vector2(x+402,267),minf(224.0/a.race_size.y,143.0/a.race_size.x))
-	slab(x+332,405,139,57,SLATE)
-	label("RACE VIEW",x+402,433,24,WHITE,Head,1)
-	label("PAINT   /   #"+a.number,rx,242,25,TEAL,Head)
+	draw_body(a,Vector2(x+403,270),minf(231.0/a.race_size.y,143.0/a.race_size.x))
+	slab(x+334,405,137,57,SLATE)
+	label("RACE VIEW",x+402,433,23,WHITE,Head,1)
+	label("CAR NAME",rx,139,23,TEAL)
+	label("NUMBER",rx+width-120,139,23,TEAL,Head,1)
+	button("number_down","-",rx+width-240,162,54,64,SLATE,42)
+	button("number_up","+",rx+width-54,162,54,64,SLATE,40)
+	label("PAINT",rx,259,23,TEAL)
+	label("#"+a.paint.to_upper(),rx+width-2,259,23,PAPER,Head,2)
+	var pal=shop.palette
 	for i in pal.size():
-		var s=width/10.0
-		var pos=Vector2(rx+s*(i+0.5),291)
-		if pal[i]==shop.draft.paint and not shop.draft.cutout:draw_circle(pos,26,WHITE)
+		var s=width/pal.size()
+		var pos=Vector2(rx+s*(i+0.5),302)
+		if pal[i]==shop.draft.paint:draw_circle(pos,25,WHITE)
 		draw_circle(pos,22,INK)
 		draw_circle(pos,19,Color(pal[i]))
-		zone("color"+str(i),rx+s*i,257,s,65)
-	button("choose","PICK PHOTO",rx+6,341,width*0.47,64,TEAL,30)
+		zone("color"+str(i),rx+s*i,276,s,53)
+	for i in 3:
+		var bar=paint_bar(i)
+		var h=shop.hsv
+		var cy=bar.get_center().y
+		label(["HUE","SATURATION","BRIGHTNESS"][i],rx,cy,20,PAPER,Head,0,101)
+		var steps=6 if i==0 else 1
+		for j in steps:
+			var from=h
+			var to=h
+			from[i]=float(j)/steps
+			to[i]=float(j+1)/steps
+			if i==0:
+				from.y=1
+				from.z=1
+				to.y=1
+				to.z=1
+			elif i==1:
+				from.z=1
+				to.z=1
+			var p1=Color.from_hsv(from.x,from.y,from.z)
+			var p2=Color.from_hsv(to.x,to.y,to.z)
+			var start=bar.position+Vector2(bar.size.x*j/steps,0)
+			var right=Vector2(bar.size.x/steps,0)
+			var dy=Vector2(0,bar.size.y)
+			draw_polygon(PackedVector2Array([start,start+right,start+right+dy,start+dy]),PackedColorArray([p1,p2,p2,p1]))
+		var marker=Vector2(bar.position.x+bar.size.x*h[i],cy)
+		draw_circle(marker,19,INK)
+		draw_circle(marker,16,PAPER)
+		draw_circle(marker,12,Color(a.paint))
+		zone("slider"+str(i),bar.position.x-18,cy-29,bar.size.x+36,58)
 	if shop.photo:
-		button("resetphoto","REMOVE PHOTO",rx+width*0.53,341,width*0.46,64,SLATE,29)
-		button("cutout","USE PHOTO PAINT" if shop.draft.cutout else "RACE THE CUTOUT",rx+6,429,width-10,59,GOLD if shop.draft.cutout else SLATE,27)
+		button("choose","NEW PHOTO",x+5,496,213,59,TEAL,27)
+		button("resetphoto","REMOVE PHOTO",x+244,496,218,59,SLATE,26)
+		button("cutout","USE DONOR BODY" if shop.draft.cutout else "RACE THE CUTOUT",x+6,575,455,61,SLATE,26)
+		label("Cutouts work best as transparent PNGs with the nose up.",x,666,20,FADE,Head,0,467)
 	else:
-		label("Choose a JPG, PNG or WebP from this device.",rx,447,24,PAPER,Head,0,width)
-		label("Files stay on this device.",rx,477,22,FADE,Head,0,width)
-	label("Your photo supplies the paint and garage portrait.",x,526,24,PAPER,Head,0,u-40)
-	label("For a custom race sprite, use a transparent PNG with the nose pointing up.",x,560,23,FADE,Head,0,u-40)
-	if OS.has_feature("ios"):label("First copy an image into Files > On My iPhone > Touch Beaters.",x,607,21,TEAL,Head,0,u*0.58)
-	label("Base   /   "+shop.base().name,x,653,28,TEAL)
-	button("save","SAVE MY CAR",w-m-340,605,340,75,GOLD,39)
+		button("choose","PICK PHOTO",x+7,500,455,59,SLATE,27)
+		label("Use a photo for paint and a garage portrait.",x,595,23,PAPER,Head,0,467)
+		label("Or choose a transparent overhead PNG to race it.",x,627,22,FADE,Head,0,467)
+		label("Files stay on this device." if not OS.has_feature("ios") else "Save in Files > On My iPhone > Touch Beaters first.",x,661,20,FADE,Head,0,467)
+	box(rx,535,width,2,SLATE)
+	slab(rx+4,561,38,44,Color(a.paint),4)
+	label("#"+a.number+"    /    "+shop.base().name,rx+59,582,30,PAPER,Big,0,width-72)
+	button("save","SAVE & RACE" if g.editing_heat else "SAVE MY CAR",rx+7,618,width-14,66,GOLD,36)
+
+func bomb_shop():
+	bg()
+	header("BOMB RACK","GARAGE",true)
+	var panel=minf(u,1080)
+	var left=center-panel/2
+	var x=left+panel*0.44
+	var width=panel*0.56
+	var max_buy=shop.bomb_capacity()
+	var cost=g.order*shop.BOMB_PRICE
+	slab(left+12,147,panel*0.395,391,Color("2d204d"),10)
+	image_rect(Bomb,left+panel*0.20-123,162,257,257)
+	label("%02d  /  99"%p.bombs,left+panel*0.20,461,60,PAPER,Big,1)
+	label("BOMBS IN STOCK",left+panel*0.20,511,22,LILAC,Head,1)
+	label("DETONATION BOMBS",x,170,54,PAPER,Big,0,width)
+	label("$%d EACH    /    ALL CARS SHARE YOUR STOCK"%shop.BOMB_PRICE,x,220,24,TEAL,Head,0,width)
+	var step=width/5.0
+	button("less","-",x+6,270,step-20,76,SLATE,46)
+	label("%02d"%g.order,x+step*1.5-4,307,48,PAPER,Big,1)
+	button("plus","+1",x+2*step+3,270,step-25,76,SLATE,33)
+	button("five","+5",x+3*step+3,270,step-25,76,SLATE,33)
+	button("max","MAX",x+4*step+3,270,step-17,76,SLATE,30)
+	box(x,385,width,2,SLATE)
+	var fact="AFTER PURCHASE    %d BOMBS    /    $%d LEFT"%[p.bombs+g.order,p.cash-cost]
+	if not max_buy:fact="YOUR RACK IS FULL" if p.bombs==shop.BOMB_LIMIT else "EARN CASH BY FINISHING A RACE"
+	label(fact,x,423,26,PAPER,Head,0,width)
+	button("purchase","BUY  %d     /     $%d"%[g.order,cost] if max_buy>0 else "FULL" if p.bombs==shop.BOMB_LIMIT else "NEED $%d"%shop.BOMB_PRICE,x+7,463,width-13,76,GOLD if max_buy else SLATE,38)
+	label("Grab purple bombs on the track. Tap BLAST to stall nearby rivals for 1.2 seconds.",center,601,29,PAPER,Head,1,panel)
+	label("No target? You keep your bomb. Recharge takes 4.5 seconds. Ghost Run stays solo.",center,646,23,FADE,Head,1,panel)
 
 func hud():
 	var h=g.heat
@@ -382,7 +455,18 @@ func hud():
 		if c.boost>i:
 			slab(boost_x+60+i*38,676,maxf(0.2,29*minf(1,c.boost-i)),7,RED if ready else TEAL,1)
 	zone("nitro",boost_x-9,580,222,140)
-	var cx=(bx+cw*2+14+drift_x)/2
+	var bomb_x=drift_x if h.solo else drift_x-165
+	if not h.solo:
+		var loaded=h.bombs>0 and h.blast_wait<=0 and g.countdown<=0
+		var armed=loaded and h.target_count()>0
+		slab(bomb_x,612,144,91,VIOLET if armed else SLATE)
+		slab(bomb_x,612,144,4,LILAC if armed else FADE)
+		image_rect(Bomb,bomb_x+8,630,48,48,WHITE if loaded else FADE)
+		label("%02d"%h.bombs,bomb_x+99,644,37,WHITE,Big,1)
+		label("%.1fs"%h.blast_wait if h.blast_wait>0 else "BLAST",bomb_x+96,677,23,PAPER if armed else FADE,Head,1)
+		if h.blast_wait>0:box(bomb_x-6,696,143*(1.0-h.blast_wait/h.BLAST_DELAY),5,LILAC)
+		zone("detonate",bomb_x-11,588,163,132)
+	var cx=(bx+cw*2+14+bomb_x)/2
 	if p.zoom:map_path(track,cx-100,621,200,77,true)
 	else:
 		label("%03d"%roundi(c.v.length()*0.37),cx-7,651,53,WHITE,Big,2)
@@ -414,9 +498,10 @@ func tutorial():
 		["STEER","Auto gas is on. Tap left or right to turn the car."],
 		["DRIFT","Hold to brake and slide. Release to power out."],
 		["BOOST","Hit rivals, land jumps or grab a bolt. Tap to spend one bar."],
+		["BLAST","Collect purple bombs. Tap BLAST near rivals to stall them."],
 		["VIEW","Tap CLOSE to follow your car or WIDE to see the whole track."]]
-	for i in 4:
-		var y=254+i*67
+	for i in lines.size():
+		var y=231+i*57
 		slab(center-397,y-25,126,50,SLATE)
 		label(lines[i][0],center-334,y,29,TEAL,Big,1)
 		label(lines[i][1],center-240,y,26,PAPER,Head,0,626)
@@ -426,8 +511,8 @@ func tutorial():
 func paused():
 	dim()
 	label("RED FLAG",center,142,91,GOLD,Big,1,510,7)
-	for i in 4:
-		button(["resume","retry","options","quit"][i],["RESUME","RESTART HEAT","OPTIONS","LEAVE HEAT"][i],center-210,228+i*103,420,80,GOLD if i==0 else SLATE,38)
+	for i in 5:
+		button(["resume","custom","retry","options","quit"][i],["RESUME","PAINT & NUMBER","RESTART HEAT","OPTIONS","LEAVE HEAT"][i],center-210,208+i*92,420,72,GOLD if i==0 else TEAL if i==1 else SLATE,36)
 
 func confirm():
 	bg()

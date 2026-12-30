@@ -55,6 +55,20 @@ for backend in lavapipe host swangle; do
       adb shell input tap 1340 347
       sleep 3
       adb exec-out screencap -p > "$qa/wedge.png"
+      adb shell input tap 229 533
+      sleep 4
+      adb shell input tap 1449 193
+      adb shell input tap 767 300
+      sleep 3
+      adb exec-out screencap -p > "$qa/paint.png"
+      adb shell input tap 1100 646
+      sleep 3
+      adb exec-out screencap -p > "$qa/painted-garage.png"
+      adb shell input tap 1197 54
+      sleep 2
+      adb exec-out screencap -p > "$qa/bomb-shop.png"
+      adb shell input tap 104 55
+      sleep 2
       adb shell input tap 1240 525
       sleep 3
       adb shell input tap 275 503
@@ -66,16 +80,20 @@ for backend in lavapipe host swangle; do
       adb shell input tap 780 586
       sleep 10
       adb exec-out screencap -p > "$qa/start.png"
+      adb shell input tap 1063 652
+      sleep 1
+      adb exec-out screencap -p > "$qa/blast.png"
       adb shell input swipe 174 641 175 641 340
       adb shell input tap 1403 649
       sleep 9
       adb exec-out screencap -p > "$qa/race.png"
       adb logcat -d | grep -iE 'godot|touchbeaters|Fatal exception' > "$qa/android.txt" || true
-      if grep -Ei 'SCRIPT ERROR:|FATAL EXCEPTION:|Parse Error:|Failed to load script|Program linking failed' "$qa/android.txt"; then exit 1; fi
+      if grep -Ei 'SCRIPT ERROR:|FATAL EXCEPTION:|Parse Error:|Shader compilation failed|Failed to load script|Program linking failed' "$qa/android.txt"; then exit 1; fi
       file "$qa"/*.png
       wc -c "$qa"/*.png
       if [[ $(wc -c <"$qa/menu.png") -gt 200000 && $(wc -c <"$qa/race.png") -gt 120000 ]] &&
          ! cmp -s "$qa/lineup.png" "$qa/lights.png" && ! cmp -s "$qa/lights.png" "$qa/wedge.png" &&
+         ! cmp -s "$qa/wedge.png" "$qa/painted-garage.png" && ! cmp -s "$qa/paint.png" "$qa/painted-garage.png" &&
          ! cmp -s "$qa/menu.png" "$qa/events.png" && ! cmp -s "$qa/intro.png" "$qa/race.png" &&
          ! cmp -s "$qa/start.png" "$qa/race.png" &&
          adb shell pidof "$PACKAGE"; then

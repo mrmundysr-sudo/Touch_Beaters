@@ -23,13 +23,21 @@ func emit(p,v,color,size,life,kind):
 	if sparks.size()<185: sparks.append([p,v,color,size,life,life,kind])
 
 func burst(p,kind):
+	if kind=="blast":
+		halo=0.46
+		for j in 26:
+			var speed = rng.randf_range(255,710)
+			emit(p,Vector2.from_angle(j*TAU/26)*speed,[LILAC,WHITE,GOLD][j%3],4.0,0.36,1)
+		for c in heat.cars:
+			if c.stun>0:burst(c.p,"slam")
+		return
 	for i in range(14 if kind=="slam" else 8):
 		var speed = rng.randf_range(50,255)
 		var v = Vector2.from_angle(rng.randf()*TAU)*speed
 		if kind=="slam" or kind=="wall":
 			emit(p,v,[GOLD,WHITE,RED][i%3],rng.randf_range(1.8,3.3),rng.randf_range(0.13,0.39),1)
-		elif kind=="can":
-			emit(p,v*0.57,TEAL,3.5,0.3,1)
+		elif kind in ["can","bomb"]:
+			emit(p,v*0.57,TEAL if kind=="can" else LILAC,3.5,0.3,1)
 		else:
 			emit(p,v*0.55,tint,7.0,0.4,0)
 
@@ -101,6 +109,14 @@ func vehicle(c):
 		draw_circle(p0,2.4,Color("4a180cc4"))
 		draw_line(p0,p0+Vector2(-2,4),Color("ffdf9a"),1,true)
 	draw_set_transform(Vector2.ZERO)
+	if c.stun>0.0:
+		var origin=p-car_y-Vector2(0,32)
+		for i in 3:
+			var a=clock*8.0+i*TAU/3.0
+			var star=origin+Vector2((i-1)*14,sin(a)*4)
+			draw_circle(star,7.1,INK)
+			lightning(star,0.49,GOLD if i==0 else LILAC)
+		draw_arc(p-car_y,28.0,-PI/2,-PI/2+TAU*c.stun/heat.STUN_TIME,36,Color("c689ff"),3.2,true)
 	if own:
 		var tag = p-car_y-Vector2(0,maxf(44.0,body.y*size*0.5+18))
 		slab(tag.x-21,tag.y-11,42,20,INK,3)
@@ -118,6 +134,22 @@ func _draw():
 		draw_circle(p,14.5,INK)
 		draw_arc(p,13,0,TAU,24,TEAL,2.8,true)
 		lightning(p,0.75,TEAL)
+	for d in heat.drops:
+		if d.life<=0:continue
+		var p=d.pos+Vector2(0,2.5*sin(clock*6.5+d.pos.x))
+		var pulse=sin(clock*(7 if d.life>1.5 else 18))
+		draw_circle(p,22+2*pulse,Color("ac58ff68"))
+		draw_circle(p,17,VIOLET)
+		draw_arc(p,17,0,TAU,28,LILAC,2,true)
+		image_rect(Bomb,p.x-16,p.y-18,34,34)
+	if halo>0:
+		var k=halo/0.46
+		var center=heat.blast_center
+		var radius=heat.BLAST_RADIUS*(1.0-k*k*k)
+		draw_circle(center,radius,Color(0.63,0.29,0.96,0.20*k))
+		draw_arc(center,radius,0,TAU,64,Color(VIOLET,k),12.0*k,true)
+		draw_arc(center,radius,0,TAU,64,Color(WHITE,k),5.0*k,true)
+		draw_arc(center,radius*0.80,0,TAU,64,Color(LILAC,k),5.5*k,true)
 	if heat.solo and ghost.size()>1:
 		var frame = heat.ticks/3.0
 		var i = int(frame)
