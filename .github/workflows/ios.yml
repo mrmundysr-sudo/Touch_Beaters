@@ -1,0 +1,74 @@
+name: Build Touch Beaters for iOS
+on:
+  push:
+    branches: [main, codex/touch-beaters]
+    paths-ignore: ['**/*.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: iPhone and simulator
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      GODOT_VERSION: 4.7.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Godot and iOS template
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          curl --retry 3 -fsSL "$base/Godot_v${GODOT_VERSION}-stable_macos.universal.zip" -o editor.zip
+          curl --retry 3 -fsSL "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o templates.tpz
+          unzip -q editor.zip
+          template_dir="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$template_dir"
+          unzip -qj templates.tpz templates/ios.zip templates/version.txt -d "$template_dir"
+          echo "$RUNNER_TEMP/Godot.app/Contents/MacOS" >> "$GITHUB_PATH"
+      - name: Check racing simulation and export
+        shell: bash
+        run: |
+          set -euo pipefail
+          Godot --headless --import
+          Godot --headless --script tests/sim.gd
+          mkdir -p build/ios
+          Godot --headless --export-release iOS "$PWD/build/ios/Beaters.ipa"
+          test -f build/ios/Beaters.xcodeproj/project.pbxproj
+      - name: Compile for iPhone
+        working-directory: build/ios
+        run: |
+          set -euo pipefail
+          xcodebuild -project Beaters.xcodeproj -scheme Beaters -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/device" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" CODE_SIGN_IDENTITY="" build
+          mkdir -p Payload
+          cp -R "$RUNNER_TEMP/device/Build/Products/Release-iphoneos/Beaters.app" Payload/
+          test -s Payload/Beaters.app/Beaters
+          test -s Payload/Beaters.app/Beaters.pck
+          file Payload/Beaters.app/Beaters
+          /usr/bin/zip -qry Touch-Beaters-iPhone-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Touch-Beaters-iPhone-unsigned
+          path: build/ios/Touch-Beaters-iPhone-unsigned.ipa
+          if-no-files-found: error
+      - name: Compile for iOS Simulator
+        working-directory: build/ios
+        run: |
+          set -euo pipefail
+          xcodebuild -project Beaters.xcodeproj -scheme Beaters -configuration Release \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/sim" \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" build
+          ditto -c -k --keepParent "$RUNNER_TEMP/sim/Build/Products/Release-iphonesimulator/Beaters.app" Touch-Beaters-Simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Touch-Beaters-Simulator
+          path: build/ios/Touch-Beaters-Simulator.zip
+          if-no-files-found: error

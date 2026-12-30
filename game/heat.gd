@@ -1,0 +1,292 @@
+extends RefCounted
+
+const Road = preload("res://game/road.gd")
+const LAP_COUNT = 3
+const TIMESTEP = 1.0/60
+const PLAYER = 0
+const POINTS = [10,7,5,3,1]
+var road
+var cars = []
+var player
+var cans = []
+var events = []
+var time := 0.0
+var laps := LAP_COUNT
+var finished = []
+var results = []
+var complete := false
+var rng = RandomNumberGenerator.new()
+var difficulty : int
+var assist : bool
+var solo : bool
+var recording := PackedVector3Array()
+var ticks := 0
+var best := INF
+var lap_start := 0.0
+var coins := 0
+var overtakes := 0
+var rank := 1
+
+func _init(track: Dictionary, roster:Array, upgrades:Array, settings:Dictionary, time_trial:=false, race_seed:=0):
+	road = Road.new(track)
+	difficulty = int(settings.difficulty)
+	assist = settings.assist
+	solo = time_trial
+	laps = 1 if solo else LAP_COUNT
+	rng.seed = race_seed
+	# The player starts on row two with a guaranteed clear lane to the line.
+	var grid = [[-68,0],[-15,-27],[-15,27],[-109,-31],[-109,31]]
+	for i in range(1 if solo else mini(grid.size(),roster.size())):
+		var model = roster[i]
+		var s = float(grid[i][0]) if not solo else -12.0
+		var side = float(grid[i][1])
+		var tune = upgrades if i==0 else [0,0,0]
+		var p = road.pos(s,side)
+		var car = {
+			"id":i, "model":model, "p":p, "v":Vector2.ZERO, "rot":road.tangent(s).angle(),
+			"speed":205.0+model.speed*5.4+float(tune[0])*5.0,
+			"grip":model.bite+float(tune[1])*0.85,
+			"mass":0.7+model.mass*0.076+float(tune[2])*0.06,
+			"s":s,"lane":side, "lap":0, "finish":-1.0, "boost":1.0,"nitro":0.0,
+			"air":0.0, "hang":0.0, "z":0.0, "skid":0.0, "turn":0.0, "slide":0.0,
+			"mud":false, "hit":0.0, "dents":0, "hits":0, "jumps":0, "bottles":0,
+			"max_s":s, "stuck":0.0, "safe":0.0, "cool":0.0, "wrong":0.0,
+			"choice":side,"think":rng.randf_range(0.6,1.6), "phase":rng.randf_range(0,TAU),
+			"attack":rng.randf_range(2.0,4.8), "pace":rng.randf_range(0.95,1.04),
+		}
+		cars.append(car)
+	for a in track.cans:
+		cans.append({"pos":road.pos(a[0]*road.length,a[1]),"respawn":0.0})
+	player = cars[0]
+	rank = 1 if solo else 3
+
+func reward(c,amount):
+	c.boost = minf(c.boost+amount,3.0)
+
+func ai(c):
+	# Opponents only see a short stretch of road. Heavy cars look for contact
+	# while lighter cars choose a passing lane. Everyone drives the same physics.
+	c.think -= TIMESTEP
+	c.attack -= TIMESTEP
+	var ahead = road.tangent(c.s+86.0)
+	var curve = road.tangent(c.s).angle_to(ahead)
+	if c.think < 0:
+		c.think = rng.randf_range(0.48,1.3)
+		c.choice = rng.randf_range(-24,24)
+		for rival in cars:
+			if rival==c or rival.finish>=0: continue
+			var gap = road.loop_delta(c.s,rival.s)
+			if gap>1 and gap<78:
+				if c.mass>rival.mass and absf(rival.lane)<30:
+					c.choice = rival.lane
+				else:
+					c.choice = -27.0 if rival.lane>0 else 27.0
+	var lane = clampf(c.choice+curve*21.0,-31,31)
+	var target = road.pos(c.s+47+c.v.length()*0.096,lane)
+	var diff = wrapf((target-c.p).angle()-c.rot,-PI,PI)
+	var steer = clampf(diff*2.0,-1,1)
+	var pace = [0.78,0.90,0.985][difficulty]*c.pace
+	# The pack's catch-up is limited and goes away on the last straight.
+	if absf(player.s - c.s)>95 and c.s < road.length*laps-300:
+		pace *= clampf(1+(player.s-c.s)*0.00028,0.93,1.075)
+	var speed_factor = pace * clampf(1.05-absf(curve)*0.225,0.64,1.0)
+	var fire = c.attack<0 and absf(curve)<0.44 and c.boost>=1 and c.v.length()>132
+	if fire: c.attack = rng.randf_range(4.6,8.0)
+	return [steer,false,fire,speed_factor]
+
+func recover(c):
+	c.p = road.pos(c.max_s,0)
+	c.s = c.max_s
+	c.lane = 0
+	c.v = road.tangent(c.s)*85
+	c.rot = c.v.angle()
+	c.turn = 0.0
+	c.stuck = 0
+	c.wrong = 0
+	c.safe = 1.0
+	c.nitro = 0
+	if c.id==PLAYER: events.append(["rescue",c.p])
+
+func drive(c, control:Array):
+	var dt = TIMESTEP
+	var human = c.id==PLAYER
+	var steer = control[0]
+	var brake = control[1]
+	var old_s = c.s
+	c.hit = maxf(0,c.hit-dt)
+	c.cool = maxf(0,c.cool-dt)
+	c.safe = maxf(0,c.safe-dt)
+	c.nitro = maxf(0,c.nitro-dt)
+	if control[2] and c.boost>=0.999 and c.nitro<=0:
+		c.boost -= 1.0
+		c.nitro = 0.70
+		events.append(["boost",c.p,human])
+	var velocity = c.v.length()
+	var now = road.tangent(c.s)
+	var dirt = maxf(0,absf(c.lane)-road.width*0.42)
+	c.mud = false
+	if c.air<=0:
+		for spot in road.spec.mud:
+			var along = road.loop_delta(c.s,spot[0]*road.length)
+			if pow(along/48.0,2)+pow((c.lane-spot[1])/22.0,2)<1:
+				c.mud = true
+	var slip = brake or c.mud
+	var wheel = 3.3+c.grip*0.135
+	if brake: wheel *= 1.26
+	var want = steer*wheel
+	if human and assist:
+		# Neutral assist follows the bend at reduced pace. Thumb input
+		# gives control of the line, and carrying the turn earns full pace.
+		var bend = now.angle_to(road.tangent(c.s+49))
+		var angle = now.angle()+bend*0.47-clampf(c.lane*0.008,-0.65,0.65)
+		var correction = wrapf(angle-c.rot,-PI,PI)
+		want = clampf(correction*6.3+bend*velocity/57.0,-wheel,wheel)
+		want += steer*wheel*(0.92 if brake else 0.69)
+		want = clampf(want,-wheel*1.2,wheel*1.2)
+	c.turn = lerpf(c.turn,want,dt*(11 if brake else 14))
+	c.rot = wrapf(c.rot + c.turn*dt*(0.54 if c.air>0 else 1.0),-PI,PI)
+	var f = Vector2.from_angle(c.rot)
+	var side = f.rotated(PI/2)
+	var forward = c.v.dot(f)
+	var lateral = c.v.dot(side)
+	var top = c.speed*control[3]
+	if human and assist and absf(steer)<0.15:
+		top *= 0.84
+	if c.nitro>0: top *= 1.52
+	if brake: top *= 0.49
+	elif c.mud: top *= 0.63 if c.nitro<=0 else 0.86
+	if dirt>0: top *= clampf(1.0-dirt*0.026,0.46,1)
+	if c.air>0:
+		c.air = maxf(0,c.air-dt)
+		c.z = 24.0*sin(PI*c.air/c.hang)
+		if c.air<=0:
+			c.z = 0
+			events.append(["land",c.p,human])
+			reward(c,0.36)
+	else:
+		var force = (223+14*c.grip)/c.mass
+		if c.nitro>0: force = 700
+		if forward>top: force = 395 if brake or dirt>0 or c.mud else 135
+		forward = move_toward(forward,top,force*dt)
+		var bite = (6.8+c.grip*0.75)*(0.35 if slip else 1.0)
+		lateral *= exp(-bite*dt)
+		c.v = f*forward+side*lateral
+	c.skid = absf(lateral)
+	if c.skid>42 and velocity>123 and c.air<=0 and brake:
+		c.slide += dt
+		reward(c,dt*0.47)
+	c.p += c.v*dt
+	c.s = road.project(c.p,old_s)
+	c.lane = road.offset(c.p,c.s)
+	var wall = road.width*0.5 + 6.0
+	if absf(c.lane)>wall:
+		var normal = road.tangent(c.s).rotated(PI/2)*signf(c.lane)
+		c.p -= normal*(absf(c.lane)-wall)
+		var vn = c.v.dot(normal)
+		c.lane = clampf(c.lane,-wall,wall)
+		if vn>0: c.v -= normal*vn*1.36
+		c.rot = lerp_angle(c.rot, road.tangent(c.s).angle(), 0.22)
+		if vn>80 and c.cool<=0:
+			c.cool = 0.35
+			events.append(["wall",c.p,human])
+	if c.s>c.max_s+0.3:
+		c.max_s = c.s
+		c.stuck = 0
+	else:
+		c.stuck += dt
+	if f.dot(now)<-0.35: c.wrong += dt
+	else: c.wrong = 0
+	if c.stuck>1.65 or c.wrong>1.05: recover(c)
+	if c.air<=0 and velocity>90 and absf(c.lane)<road.width*0.37:
+		for j in road.spec.jumps:
+			var d = road.loop_delta(old_s,j*road.length)
+			if d>0 and d<=c.s-old_s:
+				c.hang = clampf(velocity*0.00155,0.26,0.47)
+				c.air = c.hang
+				c.jumps += 1
+				events.append(["jump",c.p,human])
+				break
+	for can in cans:
+		if can.respawn<=0 and c.z<14 and can.pos.distance_squared_to(c.p)<820 and c.boost<2.99:
+			can.respawn = 5.5
+			reward(c,1)
+			c.bottles += 1
+			events.append(["can",c.p,human])
+
+func contact(a,b):
+	if a.safe>0 or b.safe>0 or absf(a.z-b.z)>10 or a.p.distance_squared_to(b.p)>2900: return
+	# Two discs per chassis give side-swipes and bumper hits different leverage.
+	var f1 = Vector2.from_angle(a.rot)*10.5
+	var f2 = Vector2.from_angle(b.rot)*10.5
+	var sep = b.p-a.p
+	var best_d = 24.5*24.5
+	var best_n = Vector2.ZERO
+	for dv in [sep+f2-f1,sep+f2+f1,sep-f2+f1,sep-f2-f1]:
+		if dv.length_squared()<best_d:
+			best_d = dv.length_squared()
+			best_n = dv
+	if best_d>=24.5*24.5: return
+	var n = best_n.normalized() if best_d>0.01 else Vector2.RIGHT
+	var overlap = 24.5-sqrt(best_d)
+	var wa = (1.0/a.mass)/(1.0/a.mass+1.0/b.mass)
+	a.p -= n*overlap*wa
+	b.p += n*overlap*(1-wa)
+	var close = (a.v-b.v).dot(n)
+	if close<0: return
+	var hard = close>27 and a.hit<=0 and b.hit<=0
+	var impulse = minf(345,1.46*close+(39 if hard else 0))
+	a.v -= n*impulse*wa
+	b.v += n*impulse*(1.0-wa)
+	if hard:
+		a.hit = 0.34
+		b.hit = 0.34
+		a.rot -= f1.normalized().cross(n)*0.18*wa
+		b.rot += f2.normalized().cross(n)*0.18*(1-wa)
+		for c in [a,b]:
+			c.dents += 1
+			c.hits += 1
+			reward(c,0.67 if close>87 else 0.43)
+		events.append(["slam",(a.p+b.p)*0.5,a.id==0 or b.id==0,close])
+
+func tick(control:Array):
+	events.clear()
+	if complete: return
+	ticks += 1
+	time = ticks*TIMESTEP
+	for can in cans: can.respawn -= TIMESTEP
+	for c in cars:
+		if c.finish>=0: continue
+		drive(c,control if c.id==0 else ai(c))
+	for i in range(cars.size()):
+		if cars[i].finish>=0: continue
+		for j in range(i+1,cars.size()):
+			if cars[j].finish<0: contact(cars[i],cars[j])
+	if solo and ticks%3==1:
+		recording.append(Vector3(player.p.x,player.p.y,player.rot))
+	var crossing = []
+	var before = rank
+	rank = 1
+	for c in cars:
+		if c.id!=0 and c.s>player.s: rank += 1
+		if c.finish>=0: continue
+		if c.s>=(c.lap+1)*road.length:
+			c.lap += 1
+			if c.id==0:
+				var split = time-lap_start
+				best = minf(best,split)
+				lap_start = time
+				events.append(["lap",c.p,split])
+			if c.lap>=laps: crossing.append(c)
+	crossing.sort_custom(func(a,b):return a.s>b.s)
+	for c in crossing:
+		c.finish = time
+		finished.append(c)
+	if rank<before and time>1.0: overtakes += before-rank
+	if player.finish>=0:
+		complete = true
+		results = finished.duplicate()
+		var rest = cars.filter(func(c):return c.finish<0)
+		rest.sort_custom(func(a,b):return a.s>b.s)
+		results.append_array(rest)
+		rank = results.find(player)+1
+		coins = (30 if solo else [180,135,100,80,60][rank-1]) + mini(player.hits,12)*8 + player.jumps*4

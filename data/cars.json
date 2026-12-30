@@ -1,0 +1,7 @@
+[
+ {"id":"boat","name":"THE LAND YACHT","tag":"BOATTAIL COUPE","number":"71","paint":"23dad2","price":675,"ad":"Glove box holds a whole pie.\nBoth doors welded. Bring a ladder.","speed":8,"bite":5,"mass":8,"pitch":0.87,"card":"card0","body":"roof0"},
+ {"id":"mule","name":"MUD MULE","tag":"SHORT WHEELBASE 4x4","number":"78","paint":"ff8429","price":525,"ad":"Four wheel drive. Three good tires.\nHas pulled a barn off its foundation.","speed":5,"bite":8,"mass":9,"pitch":0.75,"card":"card1","body":"roof1"},
+ {"id":"suit","name":"SUNDAY BEST","tag":"FAT FENDER SEDAN","number":"47","paint":"ee6483","price":450,"ad":"Granddad drove it to church.\nI drive it through fences.","speed":6,"bite":6,"mass":10,"pitch":0.69,"card":"card2","body":"roof2"},
+ {"id":"jar","name":"PICKLE JAR","tag":"BUBBLE HATCH","number":"73","paint":"cfe543","price":250,"ad":"Excellent visibility. You can see\neverybody laughing until you pass.","speed":6,"bite":10,"mass":4,"pitch":1.26,"card":"card3","body":"roof3"},
+ {"id":"wedge","name":"RED INK","tag":"TRANSAXLE SPORT","number":"82","paint":"ff5542","price":995,"ad":"One headlight winks. The other\nis too expensive to ask about.","speed":10,"bite":7,"mass":3,"pitch":1.12,"card":"card4","body":"roof4"}
+]

@@ -1,0 +1,488 @@
+extends Node2D
+
+const Garage = preload("res://game/garage.gd")
+const Heat = preload("res://game/heat.gd")
+const Arena = preload("res://game/arena.gd")
+const Field = preload("res://game/field.gd")
+const Audio = preload("res://game/sound.gd")
+const UI = preload("res://game/interface.gd")
+const Quick=0
+const Cup=1
+const Solo=2
+var garage
+var profile
+var heat
+var ghost = []
+var standings = []
+var champ = false
+var record = false
+var tour_done = false
+var mode = Quick
+var state = "home"
+var return_to = "home"
+var options_from = "home"
+var ui
+var arena
+var field
+var world
+var sound
+var screen_w = 1280.0
+var margin = 48.0
+var frame = 0.0
+var clock = 0.0
+var countdown = 0.0
+var finish_time = 0.0
+var toast = ""
+var timer = 0.0
+var shock = 0.0
+var camera_scale = 1.0
+var touches = {}
+var fire = false
+var name_input
+var dialog
+var controls = []
+var pressed = {}
+var last_ui = 0
+var drive_seed = 0
+var testing = false
+
+func _ready():
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	testing = OS.get_cmdline_user_args().has("--smoke")
+	garage = Garage.new(not testing)
+	profile = garage.profile
+	audio_setup()
+	world = Node2D.new()
+	add_child(world)
+	arena = Arena.new()
+	world.add_child(arena)
+	field = Field.new()
+	world.add_child(field)
+	world.hide()
+	ui = UI.new()
+	ui.g = self
+	add_child(ui)
+	get_viewport().size_changed.connect(layout)
+	layout()
+	set_state("home")
+
+func audio_setup():
+	sound = Audio.new()
+	add_child(sound)
+	sound.enabled = profile.audio
+	sound.music_on = profile.music
+
+func layout():
+	var size = get_viewport_rect().size
+	var factor = minf(size.y/720.0,size.x/1280.0)
+	scale = Vector2.ONE*factor
+	screen_w = minf(size.x/factor,1800)
+	position = (size - Vector2(screen_w,720)*factor)*0.5
+	margin = 50.0
+	if OS.has_feature("mobile"):
+		var safe = DisplayServer.get_display_safe_area()
+		var pixels = DisplayServer.screen_get_size()
+		if safe.has_area() and pixels.x>0:
+			margin = clampf(maxf(safe.position.x,pixels.x-safe.end.x)*screen_w/pixels.x+10.0,50,120)
+	if name_input: move_name()
+	ui.queue_redraw()
+
+func set_state(next):
+	state = next
+	controls.clear()
+	pressed.clear()
+	touches.clear()
+	frame = 0
+	fire=false
+	timer = 0
+	world.visible = state in ["race","pause","finish","help","abandon"] or (state=="options" and options_from=="pause")
+	if state!="custom" and name_input:
+		name_input.queue_free()
+		name_input=null
+	ui.queue_redraw()
+
+func show_message(s,t:=1.35):
+	toast = s
+	timer = t
+
+func buzz(ms):
+	if profile.buzz and OS.has_feature("mobile"):Input.vibrate_handheld(ms)
+
+func track():
+	if mode==Cup:
+		return garage.tracks[int(profile.cup.get("next",0))]
+	return garage.tracks[profile.track]
+
+func lineup():
+	var current = garage.active()
+	var entries = [current]
+	var pool = garage.cars.duplicate()
+	pool.erase(garage.base())
+	# A seeded rotation keeps the same opponents for a tour and rotates the grid.
+	var first = 0 if mode==Cup else posmod(profile.track,pool.size())
+	for j in mini(4,pool.size()):
+		entries.append(pool[(first+j)%pool.size()])
+	return entries
+
+func start_heat(retry=false):
+	if mode==Cup and profile.cup.is_empty():
+		profile.cup={"next":0,"driver":profile.driver,"custom":profile.custom,"points":{},"wins":{}}
+		garage.save()
+	if mode==Cup:
+		profile.driver = int(profile.cup.driver)
+		profile.custom = profile.cup.custom
+		if profile.custom: garage.load_custom()
+	if not retry: drive_seed = randi()
+	heat = Heat.new(track(),lineup(),garage.tune(),profile,mode==Solo,drive_seed)
+	arena.setup(heat.road)
+	ghost = garage.ghost() if mode==Solo else []
+	field.setup(self)
+	field.queue_redraw()
+	shock=0.0
+	camera_scale=1.0
+	countdown = 3.0
+	finish_time = 0
+	tour_done=false
+	record=false
+	champ=false
+	set_state("race" if profile.help_seen else "help")
+	if state=="race":sound.play("beep")
+	camera(0.0)
+
+func tally():
+	var driver = heat.player.model
+	var t = heat.road.spec
+	profile.cash += heat.coins
+	profile.hits += heat.player.hits
+	if mode==Solo:
+		var key = garage.ghost_key()
+		record = heat.time<profile.best.get(key,INF)
+		if record and garage.save_ghost(heat):profile.best[key]=heat.time
+	else:
+		profile.starts += 1
+		if heat.rank==1: profile.wins += 1
+		var key = "lap_"+t.id
+		record = heat.best<profile.best.get(key,INF)
+		if record: profile.best[key]=heat.best
+	if mode==Cup:
+		var tour = profile.cup
+		tour.next += 1
+		standings.clear()
+		for i in heat.results.size():
+			var c = heat.results[i].model
+			tour.points[c.id]=int(tour.points.get(c.id,0))+Heat.POINTS[i]
+			tour.wins[c.id]=int(tour.wins.get(c.id,0))+int(i==0)
+			standings.append({"car":c,"points":tour.points[c.id],"wins":tour.wins[c.id],"place":i})
+		standings.sort_custom(func(a,b):
+			if a.points!=b.points:return a.points>b.points
+			if a.wins!=b.wins:return a.wins>b.wins
+			return a.place<b.place)
+		tour_done = tour.next>=garage.tracks.size()
+		if tour_done:
+			champ = standings[0].car.id==driver.id
+			if champ:
+				profile.trophies+=1
+				profile.cash+=500
+			profile.cup={}
+	garage.save()
+	set_state("finish")
+	sound.play("finish",-8.0,1.2 if heat.rank==1 else 0.86)
+	buzz(85)
+
+func race_effects():
+	for e in heat.events:
+		if e[0] in ["slam","land","wall","can"]:field.burst(e[1],e[0])
+		if e[0]=="rescue":
+			show_message("BACK IN IT!",0.8)
+		elif e[0]=="lap":
+			if not heat.complete:show_message("FINAL LAP!" if heat.player.lap==heat.laps-1 else "LAP 2   /   %.2f s" % e[2])
+			sound.play("pickup",-10.0,1.3)
+		elif e[2]:
+			match e[0]:
+				"slam":
+					sound.play("hit",-4.0,randf_range(0.74,1.23))
+					shock = 0.18
+					buzz(42)
+					if timer<=0:show_message(["PAINT SWAP!","THAT'LL BUFF OUT","FENDER BENDER!","HOLD MY TEA!"][heat.player.hits%4],0.65)
+				"wall":
+					shock=0.09
+					sound.play("thump")
+					buzz(22)
+				"land":
+					sound.play("thump",-8.0,0.88)
+					buzz(23)
+				"boost":
+					sound.play("boost",-6.0)
+					buzz(26)
+				"can":sound.play("pickup")
+		elif e[0]=="slam" and e[1].distance_to(heat.player.p)<300:
+			sound.play("hit",-18.0,0.85)
+
+func _physics_process(dt):
+	if state!="race" or testing: return
+	race_tick(dt)
+
+func race_tick(dt):
+	if countdown>0:
+		var was = ceili(countdown)
+		countdown=maxf(0,countdown-dt)
+		if ceili(countdown)<was:
+			sound.play("start" if countdown<=0 else "beep")
+		return
+	var steer = float(held("right"))-float(held("left"))
+	var drift = held("drift")
+	heat.tick([steer,drift,fire,1.0])
+	fire = false
+	race_effects()
+	field.step(dt)
+	if heat.complete: tally()
+
+func held(key):
+	if touches.values().has(key): return true
+	match key:
+		"right":return Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D)
+		"left":return Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A)
+		"drift":return Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S)
+	return false
+
+func camera(dt):
+	if not heat: return
+	var goal = 1.0
+	if profile.zoom: goal=1.62
+	if countdown>0.0 and not profile.zoom:goal+=clampf((countdown-1.0)*0.30,0,0.6)
+	if state=="help":goal=1.0
+	camera_scale=lerpf(camera_scale,goal,minf(1,dt*9.0))
+	var z = camera_scale
+	var center = Vector2(640,360)
+	var focus = heat.player.p+heat.player.v*0.19
+	var target = center.lerp(focus,clampf((z-1.0)*2.0,0,1))
+	var half = Vector2(screen_w/2,360)
+	var p = half-target*z
+	p.x = clampf(p.x,half.x+590-1230*z,half.x-590-50*z)
+	p.y = clampf(p.y,604-603*z,82-86*z)
+	if shock>0:p+=Vector2(sin(clock*160),cos(clock*137))*shock*25
+	world.position = p
+	world.scale = Vector2.ONE*z
+
+func _process(dt):
+	if testing: return
+	advance(dt)
+
+func advance(dt):
+	clock+=dt
+	frame+=dt
+	timer=maxf(0,timer-dt)
+	shock=maxf(0,shock-dt)
+	if world.visible and state!="pause": camera(dt)
+	if state=="finish" and frame>1.6: set_state("result")
+	sound.mix(heat.player if heat else null,state=="race",not world.visible,dt)
+	ui.queue_redraw()
+
+func open_garage():
+	if mode==Cup and not profile.cup.is_empty() and state=="events":
+		profile.driver=int(profile.cup.driver)
+		profile.custom=profile.cup.custom
+		if profile.custom:garage.load_custom()
+	return_to=state
+	set_state("garage")
+
+func locked():
+	return mode==Cup and not profile.cup.is_empty() and (state=="events" or return_to in ["events","result"])
+
+func open_custom():
+	garage.edit()
+	set_state("custom")
+	name_input=LineEdit.new()
+	name_input.max_length=15
+	name_input.text=garage.draft.name
+	name_input.placeholder_text="NAME YOUR CAR"
+	name_input.alignment=HORIZONTAL_ALIGNMENT_CENTER
+	name_input.add_theme_font_override("font",ui.Head)
+	name_input.add_theme_font_size_override("font_size",32)
+	name_input.add_theme_color_override("font_color",ui.PAPER)
+	name_input.text_submitted.connect(func(_value):name_input.release_focus())
+	add_child(name_input)
+	move_name()
+
+func move_name():
+	name_input.position=Vector2(screen_w*0.5-54,143)
+	name_input.size=Vector2(screen_w*0.5-margin+36,60)
+
+func browse():
+	if name_input:name_input.release_focus()
+	if DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE) and not testing:
+		var res = DisplayServer.file_dialog_show("Choose your car","","",false,DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,PackedStringArray(["*.jpg,*.png,*.jpeg,*.webp;Car photos;image/jpeg,image/png,image/webp"]),picked)
+		if res==OK:return
+	dialog = FileDialog.new()
+	dialog.access = FileDialog.ACCESS_USERDATA if OS.has_feature("ios") else FileDialog.ACCESS_FILESYSTEM
+	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dialog.filters = PackedStringArray(["*.jpg,*.png,*.jpeg,*.webp;Car photos"])
+	add_child(dialog)
+	dialog.file_selected.connect(func(path):picked(true,[path],0))
+	dialog.canceled.connect(func():dialog.queue_free())
+	dialog.popup_centered_ratio(0.85)
+
+func picked(ok,files,_filter):
+	if is_instance_valid(dialog):dialog.queue_free()
+	if ok and files.size() and state=="custom":
+		if garage.import_picture(files[0]):show_message("PHOTO LOADED",1.0)
+		else:show_message("USE A PNG, JPG OR WEBP UNDER 24 MB",2.8)
+
+func action(key):
+	if key.is_empty():return
+	if state!="race":sound.play("tap",-12.0)
+	if key.begins_with("pick"):
+		profile.driver=int(key.substr(4))
+		profile.custom=false
+		garage.save()
+		return
+	if key.begins_with("color"):
+		garage.draft.paint=garage.palette[int(key.substr(5))]
+		garage.draft.cutout=false
+		garage.refresh()
+		return
+	if key.begins_with("buy"):
+		var i=int(key.substr(3))
+		if garage.buy(i):
+			buzz(20)
+			sound.play("buy")
+			show_message("BOLTED ON!",0.9)
+		else:show_message("EARN CASH IN ANY RACE",1.25)
+		return
+	match key:
+		"back","back_select": back()
+		"race":
+			mode=Cup if not profile.cup.is_empty() else Quick
+			set_state("events")
+		"quick","cup","solo":
+			mode=["quick","cup","solo"].find(key)
+			if mode==Cup and not profile.cup.is_empty():
+				profile.driver=int(profile.cup.driver)
+				profile.custom=profile.cup.custom
+				if profile.custom:garage.load_custom()
+		"prev","next":
+			profile.track=posmod(profile.track+(1 if key=="next" else -1),garage.tracks.size())
+			garage.save()
+		"garage":open_garage()
+		"custom":open_custom()
+		"personal":
+			if profile.custom:profile.custom=false
+			else:garage.load_custom()
+			garage.save()
+		"choose":browse()
+		"resetphoto":
+			garage.photo=null
+			garage.current_image=null
+			garage.draft.cutout=false
+			garage.refresh()
+		"cutout":
+			garage.draft.cutout=not garage.draft.cutout
+			garage.refresh()
+		"save":
+			var title=name_input.text.strip_edges().to_upper()
+			garage.draft.name = title if not title.is_empty() else "BARN FIND"
+			garage.refresh()
+			if garage.commit():set_state("garage")
+			else:show_message("COULD NOT SAVE CAR")
+		"go":start_heat()
+		"retry":start_heat(true)
+		"helpdone":
+			profile.help_seen=true
+			garage.save()
+			set_state("race")
+			sound.play("beep")
+		"pause":set_state("pause")
+		"resume":set_state("race")
+		"options":
+			options_from=state
+			set_state("options")
+		"quit":set_state("events")
+		"home":set_state("home")
+		"resetcup":set_state("confirm")
+		"confirmed":
+			profile.cup={}
+			garage.save()
+			set_state("events")
+		"audio","music","assist","buzz","zoom","difficulty":
+			if key=="difficulty":profile.difficulty=(profile.difficulty+1)%3
+			else: profile[key]=not profile[key]
+			sound.enabled=profile.audio
+			sound.music_on=profile.music
+			if heat and state=="options" and options_from=="pause":
+				heat.assist=profile.assist
+				heat.difficulty=profile.difficulty
+			if key=="buzz":buzz(35)
+			garage.save()
+
+func back():
+	match state:
+		"race":set_state("pause")
+		"pause":set_state("race")
+		"custom":set_state("garage")
+		"garage":set_state(return_to)
+		"options":set_state(options_from)
+		"confirm","help","result":set_state("events")
+		"home":
+			if OS.has_feature("android"):get_tree().quit()
+		"finish":set_state("result")
+		_:set_state("home")
+
+func hit_test(p):
+	for item in controls:
+		if item[0].has_point(p):return item[1]
+	return ""
+
+func pointer(id,point,down,drag=false):
+	var p = to_local(point)
+	var key=hit_test(p)
+	if state=="race":
+		if down:
+			if key=="pause" and not drag:action("pause")
+			elif key=="zoom" and not drag:action("zoom")
+			else:
+				if key=="nitro" and touches.get(id,"")!="nitro":fire=true
+				touches[id]=key
+		else:touches.erase(id)
+		return
+	if down:
+		if not drag: pressed[id]=key
+	else:
+		var was = pressed.get(id,"")
+		pressed.erase(id)
+		if was==key:action(key)
+
+func _input(e):
+	if e is InputEventMouse and e.device==InputEvent.DEVICE_ID_EMULATION:return
+	if not ui or (is_instance_valid(dialog) and dialog.visible):return
+	if e is InputEventScreenTouch:pointer(e.index,e.position,e.pressed)
+	elif e is InputEventScreenDrag:pointer(e.index,e.position,true,true)
+	elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:pointer(-1,e.position,e.pressed)
+	elif e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_LEFT:pointer(-1,e.position,true,true)
+	elif e is InputEventKey and e.pressed and not e.echo:
+		if name_input and name_input.has_focus():return
+		match e.keycode:
+			KEY_ESCAPE:back()
+			KEY_SPACE:
+				if state=="race":fire=true
+			KEY_P:
+				if state in ["race","pause"]:back()
+			KEY_C:
+				if state=="race": action("zoom")
+			KEY_ENTER:
+				match state:
+					"home":action("race")
+					"events":action("go")
+					"help":action("helpdone")
+					"pause":action("resume")
+					"result":action("go")
+
+func _notification(what):
+	if not is_node_ready():return
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST:back()
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
+		touches.clear()
+		pressed.clear()
+		if state=="race": set_state("pause")
+		sound.song.stream_paused=true
+	if what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED]:
+		sound.song.stream_paused=false

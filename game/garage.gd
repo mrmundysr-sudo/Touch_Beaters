@@ -1,0 +1,196 @@
+extends RefCounted
+const PAINTS = ["24dcd0","ff652d","eebe2a","b9ec48","ee478b","9b82ff","479afe","eee5cf","585c65"]
+const SaveFile = "user://profile.json"
+const DEFAULTS = {
+	"cash":0,"tunes":{},"driver":0,"track":0,"garage":{},"custom":false,
+	"music":true,"audio":true,"buzz":true,"assist":true,"difficulty":1,"zoom":false,
+	"best":{},"trophies":0,"starts":0,"wins":0,"hits":0,"cup":{},"help_seen":false
+}
+var profile = DEFAULTS.duplicate(true)
+var cars = []
+var tracks = []
+var built = {}
+var draft
+var photo: Image
+var current_image
+var custom_car
+var palette = PAINTS.duplicate()
+var save_failed = false
+
+func _init(read_save := true):
+	cars = JSON.parse_string(FileAccess.get_file_as_string("res://data/cars.json"))
+	tracks = JSON.parse_string(FileAccess.get_file_as_string("res://data/tracks.json"))
+	for c in cars:
+		c.sprite = load("res://art/cars/"+c.body+".webp")
+		c.portrait = load("res://art/cars/"+c.card+".webp")
+	for t in tracks:
+		t.panorama = load("res://art/towns/"+t.view+".webp")
+	if read_save:
+		for path in [SaveFile,SaveFile+".bak"]:
+			if not FileAccess.file_exists(path):continue
+			var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+			if typeof(data)==TYPE_DICTIONARY:
+				profile.merge(data,true)
+				break
+	for k in ["track","driver","difficulty","cash","trophies","wins","hits","starts"]:
+		profile[k]=int(profile[k])
+	profile.driver = clampi(profile.driver,0,cars.size()-1)
+	profile.track = clampi(profile.track,0,tracks.size()-1)
+	if profile.custom: load_custom()
+
+func save():
+	var out = FileAccess.open(SaveFile+".tmp",FileAccess.WRITE)
+	if out==null:
+		save_failed = true
+		return
+	out.store_string(JSON.stringify(profile))
+	out.flush()
+	save_failed = out.get_error()!=OK
+	out.close()
+	if save_failed: return
+	var dir = DirAccess.open("user://")
+	if dir.file_exists("profile.json"):
+		if dir.rename("profile.json","profile.json.bak")!=OK:
+			save_failed=true
+			return
+	save_failed = dir.rename("profile.json.tmp","profile.json")!=OK
+
+func base():
+	return cars[profile.driver]
+
+func active():
+	if profile.custom and built.has(base().id):
+		return built[base().id]
+	return base()
+
+func tune():
+	var key = base().id
+	if not profile.tunes.has(key):profile.tunes[key]=[0,0,0]
+	return profile.tunes[key]
+
+func price(i):
+	return 120+int(tune()[i])*105
+
+func buy(i):
+	if int(tune()[i])>=3 or profile.cash<price(i):return false
+	profile.cash -= price(i)
+	tune()[i] += 1
+	save()
+	return true
+
+func load_custom():
+	var id = base().id
+	if not profile.garage.has(id):
+		profile.custom = false
+		return
+	if not built.has(id):
+		edit()
+		built[id] = custom_car
+	profile.custom = true
+
+func edit():
+	var id = base().id
+	draft = profile.garage.get(id,{"name":"BARN FIND","paint":PAINTS[3],"cutout":false,"file":""}).duplicate()
+	photo = null
+	current_image = null
+	palette = PAINTS.duplicate()
+	if draft.file!="" and FileAccess.file_exists("user://"+draft.file):
+		photo=Image.load_from_file("user://"+draft.file)
+		if photo!=null:current_image = ImageTexture.create_from_image(photo)
+	if not palette.has(draft.paint):palette.append(draft.paint)
+	refresh()
+
+func import_picture(path):
+	var file = FileAccess.open(path,FileAccess.READ)
+	if not file or file.get_length()>25165824:return false
+	var bytes = file.get_buffer(file.get_length())
+	var img = Image.new()
+	var err = ERR_FILE_UNRECOGNIZED
+	if bytes.size()>=12:
+		if bytes[0]==137: err=img.load_png_from_buffer(bytes)
+		elif bytes[0]==255: err=img.load_jpg_from_buffer(bytes)
+		elif bytes.slice(0,4).get_string_from_ascii()=="RIFF":err=img.load_webp_from_buffer(bytes)
+	if err!=OK or img.is_empty() or img.get_width()<8 or img.get_height()<8: return false
+	if maxi(img.get_width(),img.get_height())>896:
+		var ratio = 896.0/maxi(img.get_width(),img.get_height())
+		img.resize(maxi(1,roundi(img.get_width()*ratio)),maxi(1,roundi(img.get_height()*ratio)),Image.INTERPOLATE_LANCZOS)
+	img.convert(Image.FORMAT_RGBA8)
+	if not img.get_used_rect().has_area():return false
+	photo = img
+	current_image = ImageTexture.create_from_image(photo)
+	draft.cutout = img.detect_alpha()!=Image.ALPHA_NONE and img.get_height()>img.get_width()
+	var sample = img.duplicate()
+	sample.resize(24,24,Image.INTERPOLATE_BILINEAR)
+	var colors = {}
+	for x in range(4,20):
+		for y in range(6,18):
+			var p = sample.get_pixel(x,y)
+			if p.a<0.8:continue
+			var k = int(p.h*16.0)
+			colors[k]=colors.get(k,0.0)+p.s*p.s*p.v
+	var paint = Color("aaa39a")
+	if not colors.is_empty() and colors.values().max()>0.85:
+		paint=Color.from_hsv((colors.find_key(colors.values().max())+0.45)/16.0,0.79,0.94)
+	draft.paint = paint.to_html(false)
+	palette = PAINTS.duplicate()
+	palette.append(draft.paint)
+	refresh()
+	return true
+
+func refresh():
+	custom_car = base().duplicate()
+	custom_car.name = draft.name
+	custom_car.paint = draft.paint
+	custom_car.tag = "OWNER BUILT  /  "+base().tag
+	custom_car.ad = "Built in your own garage.\nAny dents from here are yours."
+	if current_image:
+		custom_car.portrait = current_image
+	if draft.cutout and photo:
+		var cutout = photo.get_region(photo.get_used_rect())
+		cutout.resize(132,250,Image.INTERPOLATE_LANCZOS)
+		custom_car.sprite = ImageTexture.create_from_image(cutout)
+	else:
+		# Preserve the windshield, chrome, hand-painted numbers and primer.
+		var paint = Color(draft.paint)
+		var image = base().sprite.get_image()
+		image.convert(Image.FORMAT_RGBA8)
+		for y in range(image.get_height()):
+			for x in range(image.get_width()):
+				var c = image.get_pixel(x,y)
+				if c.a<0.1 or c.v<0.18:continue
+				if c.s>0.42 or (base().id=="mule" and c.v>0.78 and c.s<0.23):
+					var col = Color.from_hsv(paint.h,paint.s,clampf(c.v*paint.v*1.12,0.07,1.0),c.a)
+					image.set_pixel(x,y,col)
+		custom_car.sprite = ImageTexture.create_from_image(image)
+
+func commit():
+	if photo:
+		draft.file = "custom_"+base().id+".png"
+		if photo.save_png("user://"+draft.file)!=OK:return false
+	else:
+		draft.file = ""
+	profile.garage[base().id] = draft.duplicate()
+	built[base().id] = custom_car
+	profile.custom = true
+	save()
+	return not save_failed
+
+func ghost_key():
+	return tracks[profile.track].id+"_"+base().id
+
+func ghost():
+	var path = "user://"+ghost_key()+".run"
+	if not FileAccess.file_exists(path):return []
+	var output = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return output if typeof(output)==TYPE_ARRAY else []
+
+func save_ghost(heat):
+	var path = "user://"+ghost_key()+".run"
+	var file = FileAccess.open(path,FileAccess.WRITE)
+	if not file:return false
+	var frames = []
+	for a in heat.recording:
+		frames.append([snappedf(a.x,0.1),snappedf(a.y,0.1),snappedf(a.z,0.001)])
+	file.store_string(JSON.stringify(frames))
+	file.close()
+	return true
