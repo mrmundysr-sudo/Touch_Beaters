@@ -2,7 +2,7 @@ name: Build Touch Beaters APK
 on:
   push:
     branches: [main, codex/touch-beaters]
-    paths: ['game/**', 'art/**', 'data/**', 'fonts/**', 'audio/**', '*.tscn', 'project.godot', 'export_presets.cfg']
+    paths: ['game/**', 'art/**', 'data/**', 'fonts/**', 'audio/**', '*.tscn', 'project.godot', 'export_presets.cfg', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:
@@ -68,12 +68,20 @@ jobs:
           set -euo pipefail
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           image="system-images;android-35;google_apis;x86_64"
-          "$sdk/sdkmanager" --install "$image" emulator >/dev/null
+          "$sdk/sdkmanager" --install "$image" emulator platform-tools >/dev/null
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb version
+          adb start-server
+          mkdir -p build/qa
           echo no | "$sdk/avdmanager" create avd --force -n beater -k "$image" --device pixel_6
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
-          "$ANDROID_HOME/emulator/emulator" -avd beater -no-audio -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -no-metrics -camera-back none -camera-front none >"$RUNNER_TEMP/emulator.log" 2>&1 &
-          adb wait-for-device
+          "$ANDROID_HOME/emulator/emulator" -avd beater -no-audio -no-window -no-snapshot -no-boot-anim -gpu swiftshader -camera-back none -camera-front none >build/qa/emulator.txt 2>&1 &
+          emulator_pid=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+          sleep 4
+          if ! kill -0 "$emulator_pid"; then tail -60 build/qa/emulator.txt; exit 1; fi
+          timeout 120 adb wait-for-device || { tail -60 build/qa/emulator.txt; exit 1; }
           until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done
           adb shell input keyevent 82
           adb shell wm size 720x1560
@@ -81,8 +89,7 @@ jobs:
           adb install "$RUNNER_TEMP/smoke.apk"
           adb logcat -c
           adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
-          mkdir -p build/qa
-          sleep 10
+          sleep 12
           adb exec-out screencap -p > build/qa/menu.png
           adb shell input tap 275 503
           sleep 3
@@ -96,11 +103,10 @@ jobs:
           adb shell input tap 1403 649
           sleep 2
           adb exec-out screencap -p > build/qa/race.png
-          adb shell pidof "$PACKAGE"
           adb logcat -d | grep -iE 'godot|touchbeaters|Fatal exception' > build/qa/android.txt || true
           if grep -Ei 'SCRIPT ERROR:|FATAL EXCEPTION:|Parse Error:|Failed to load script' build/qa/android.txt; then exit 1; fi
           file build/qa/*.png
-          adb emu kill
+          adb shell pidof "$PACKAGE"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
