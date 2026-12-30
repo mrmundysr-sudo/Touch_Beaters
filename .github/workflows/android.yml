@@ -71,9 +71,17 @@ jobs:
           "$sdk/sdkmanager" --install "$image" emulator platform-tools >/dev/null
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           adb version
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p build/qa "$ANDROID_AVD_HOME"
+          avd_dir="$ANDROID_AVD_HOME/beater.avd"
+          echo no | "$sdk/avdmanager" create avd --force -n beater --path "$avd_dir" -k "$image" --device pixel_6
+          test -s "$avd_dir/config.ini"
+          if [[ ! -f "$ANDROID_AVD_HOME/beater.ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avd_dir" >"$ANDROID_AVD_HOME/beater.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds
           adb start-server
-          mkdir -p build/qa
-          echo no | "$sdk/avdmanager" create avd --force -n beater -k "$image" --device pixel_6
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
           "$ANDROID_HOME/emulator/emulator" -avd beater -no-audio -no-window -no-snapshot -no-boot-anim -gpu swiftshader -camera-back none -camera-front none >build/qa/emulator.txt 2>&1 &
