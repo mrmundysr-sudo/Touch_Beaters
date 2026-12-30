@@ -18,6 +18,8 @@ var champ = false
 var bounty = false
 var hole_shot = false
 var garage_page = 0
+var lamps_on = false
+var lamp_lift = 0.0
 var record = false
 var tour_done = false
 var mode = Quick
@@ -260,6 +262,7 @@ func race_tick(dt):
 			fire=false
 		var was = ceili(countdown)
 		countdown=maxf(0,countdown-dt)
+		if heat.road.spec.id=="copper" and countdown>=2.0: field.queue_redraw()
 		if ceili(countdown)<was:
 			sound.play("start" if countdown<=0 else "beep")
 			if countdown<=0 and hole_shot:
@@ -315,6 +318,8 @@ func _process(dt):
 func advance(dt):
 	clock+=dt
 	frame+=dt
+	if state=="lineup":
+		lamp_lift=move_toward(lamp_lift,1.0 if lamps_on else 0.0,dt*3.2)
 	timer=maxf(0,timer-dt)
 	shock=maxf(0,shock-dt)
 	if world.visible and state!="pause": camera(dt)
@@ -378,9 +383,12 @@ func action(key):
 	if state!="race":sound.play("tap",-12.0)
 	if key.begins_with("pick"):
 		if locked():return
-		profile.driver=int(key.substr(4))
-		profile.custom=false
-		garage.save()
+		var index = int(key.substr(4))
+		if index!=profile.driver:
+			profile.driver=index
+			profile.custom=false
+			garage.save()
+		if state=="lineup":set_state("garage")
 		return
 	if key.begins_with("color"):
 		garage.draft.paint=garage.palette[int(key.substr(5))]
@@ -410,6 +418,8 @@ func action(key):
 			profile.track=posmod(profile.track+(1 if key=="next" else -1),garage.tracks.size())
 			garage.save()
 		"garage":open_garage()
+		"lineup":set_state("lineup")
+		"lamps":lamps_on=not lamps_on
 		"custom":open_custom()
 		"personal":
 			if profile.custom:profile.custom=false
@@ -465,7 +475,7 @@ func back():
 	match state:
 		"race":set_state("pause")
 		"pause":set_state("race")
-		"custom":set_state("garage")
+		"custom","lineup":set_state("garage")
 		"garage":set_state(return_to)
 		"options":set_state(options_from)
 		"confirm","help","result":set_state("events")

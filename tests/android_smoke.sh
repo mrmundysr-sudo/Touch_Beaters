@@ -43,6 +43,20 @@ for backend in lavapipe host swangle; do
     if adb logcat -d -s godot:E | grep 'Program linking failed'; then
       echo "Renderer unsupported on this virtual device. Retrying."
     else
+      # Inspect the same overhead art the driver will see in the race.
+      adb shell input tap 185 603
+      sleep 3
+      adb shell input tap 570 55
+      sleep 3
+      adb exec-out screencap -p > "$qa/lineup.png"
+      adb shell input tap 1377 52
+      sleep 3
+      adb exec-out screencap -p > "$qa/lights.png"
+      adb shell input tap 1340 347
+      sleep 3
+      adb exec-out screencap -p > "$qa/wedge.png"
+      adb shell input tap 1240 525
+      sleep 3
       adb shell input tap 275 503
       sleep 5
       adb exec-out screencap -p > "$qa/events.png"
@@ -61,6 +75,7 @@ for backend in lavapipe host swangle; do
       file "$qa"/*.png
       wc -c "$qa"/*.png
       if [[ $(wc -c <"$qa/menu.png") -gt 200000 && $(wc -c <"$qa/race.png") -gt 120000 ]] &&
+         ! cmp -s "$qa/lineup.png" "$qa/lights.png" && ! cmp -s "$qa/lights.png" "$qa/wedge.png" &&
          ! cmp -s "$qa/menu.png" "$qa/events.png" && ! cmp -s "$qa/intro.png" "$qa/race.png" &&
          ! cmp -s "$qa/start.png" "$qa/race.png" &&
          adb shell pidof "$PACKAGE"; then

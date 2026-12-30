@@ -22,6 +22,11 @@ func _init(read_save := true):
 	tracks = JSON.parse_string(FileAccess.get_file_as_string("res://data/tracks.json"))
 	for c in cars:
 		c.sprite = load("res://art/cars/"+c.body+".webp")
+		c.race_size = body_size(c)
+		var trim = PackedVector2Array()
+		for pt in c.get("brightwork",[]):
+			trim.append((Vector2(pt[0],pt[1])-Vector2(0.5,0.5))*c.race_size)
+		c.trim = trim
 		c.portrait = load("res://art/cars/"+c.card+".webp")
 	for t in tracks:
 		t.panorama = load("res://art/towns/"+t.view+".webp")
@@ -137,6 +142,13 @@ func import_picture(path):
 	refresh()
 	return true
 
+# Keep the illustrated waist, fender flares and overhangs at every scale.
+# Only the art varies. Contact and steering are still defined in Heat.
+static func body_size(car) -> Vector2:
+	var native: Vector2 = car.sprite.get_size()
+	var length = clampf(car.get("race_length",50.0),40.0,60.0)
+	return native * minf(length/native.y,32.0/native.x)
+
 func refresh():
 	custom_car = base().duplicate()
 	custom_car.name = draft.name
@@ -147,19 +159,27 @@ func refresh():
 		custom_car.portrait = current_image
 	if draft.cutout and photo:
 		var cutout = photo.get_region(photo.get_used_rect())
-		cutout.resize(132,250,Image.INTERPOLATE_LANCZOS)
+		var factor = 250.0/maxi(cutout.get_width(),cutout.get_height())
+		cutout.resize(maxi(1,roundi(cutout.get_width()*factor)),maxi(1,roundi(cutout.get_height()*factor)),Image.INTERPOLATE_LANCZOS)
+		cutout.generate_mipmaps()
 		custom_car.sprite = ImageTexture.create_from_image(cutout)
+		custom_car.race_size = body_size(custom_car)
+		# A photo has its own lights. Only cast a beam from its leading edge.
+		custom_car.lamps = {"type":"beam","x":0.25,"y":0.04}
+		custom_car.trim = PackedVector2Array()
 	else:
-		# Preserve the windshield, chrome, hand-painted numbers and primer.
+		# Match the body hue so tinted glass, white tops and primer stay intact.
 		var paint = Color(draft.paint)
+		var source_hue = Color(base().paint).h
 		var image = base().sprite.get_image()
 		image.clear_mipmaps()
 		image.convert(Image.FORMAT_RGBA8)
 		for y in range(image.get_height()):
 			for x in range(image.get_width()):
 				var c = image.get_pixel(x,y)
-				if c.a<0.1 or c.v<0.18:continue
-				if c.s>0.42 or (base().id=="mule" and c.v>0.78 and c.s<0.23):
+				if c.a<0.1 or c.v<0.18 or c.s<0.36:continue
+				var delta_hue = absf(c.h-source_hue)
+				if minf(delta_hue,1.0-delta_hue)<0.072:
 					var col = Color.from_hsv(paint.h,paint.s,clampf(c.v*paint.v*1.12,0.07,1.0),c.a)
 					image.set_pixel(x,y,col)
 		image.generate_mipmaps()

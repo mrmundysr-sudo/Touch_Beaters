@@ -75,6 +75,7 @@ func _draw():
 		"home": home()
 		"events": events()
 		"garage": garage()
+		"lineup": lineup_view()
 		"custom": custom()
 		"race": hud()
 		"finish": finish()
@@ -113,7 +114,7 @@ func home():
 	point_arrow(Vector2(left+42,508+bounce),0.0,15,INK,5)
 	button("garage","GARAGE",left-5,573,sx*0.54,72,TEAL,35)
 	button("options","OPTIONS",left+sx*0.54+13,573,sx*0.46-18,72,SLATE,34)
-	label("MUNDY MORNING STUDIOS    /    v0.1.0",left,682,19,PAPER,Head,0,440,3)
+	label("MUNDY MORNING STUDIOS    /    v"+str(ProjectSettings.get_setting("application/config/version")),left,682,19,PAPER,Head,0,440,3)
 	if not p.cup.is_empty():
 		slab(w-m-288,617,286,50,INK)
 		label("CIRCUIT IN PROGRESS     %d / %d"%[int(p.cup.next)+1,shop.tracks.size()],w-m-145,641,24,GOLD,Head,1)
@@ -190,6 +191,7 @@ func events():
 func garage():
 	bg()
 	header("THE BONEYARD","PIT STOP" if g.locked() else "ALL RIDES READY",true)
+	button("lineup","VIEW LINEUP",m+402,26,182,57,TEAL,29)
 	var car=shop.active()
 	var lx=m+6
 	var sx=336.0
@@ -198,6 +200,7 @@ func garage():
 	var rx=mid+data_width+36
 	var right=w-m-rx
 	portrait(car,lx,143,sx)
+	zone("lineup",lx,143,sx,sx)
 	slab(lx+2,127,117,49,GOLD)
 	label("#"+car.number,lx+59,151,37,INK,Big,1)
 	label(car.name,mid,155,51,PAPER,Big,0,data_width)
@@ -247,6 +250,55 @@ func garage():
 		label(a.name,x+96,650,26,INK if selected else PAPER,Big,0,slot-115)
 		if not locked:zone("pick"+str(i),x,591,slot-7,91)
 
+func lineup_view():
+	bg()
+	header("THE LINEUP")
+	var locked = g.locked()
+	var more = shop.cars.size()>5
+	var right = w-m
+	if more:
+		button("more","MORE",right-104,26,100,57,TEAL,28)
+		right-=128
+	label("CAR LOCKED FOR THIS TOUR" if locked else "TAP A CAR TO SELECT",right-237,54,23,PAPER,Head,2,258)
+	button("lamps","LIGHTS  /  ON" if g.lamps_on else "LIGHTS  /  OFF",right-206,25,198,59,GOLD if g.lamps_on else SLATE,29)
+	var start = g.garage_page*5
+	var count = mini(5,shop.cars.size()-start)
+	var slot = u/count
+	var zoom = minf(6.5,(slot-28)/32.0)
+	var strip = Color("1b3844").lerp(INK,g.lamp_lift*0.76)
+	box(m,130,u,415,strip)
+	flag(m,126,u,18,9,FADE)
+	for j in count:
+		var i = start+j
+		var selected = p.driver==i
+		var a = shop.active() if selected else shop.cars[i]
+		var left = m+slot*j
+		var mid = left+slot/2
+		var x = Vector2(mid,346)
+		if selected:
+			box(left,144,slot,401,Color("ffca3417"))
+		if j:
+			for k in 12:box(left-1,158+k*32,2,18,Color("d1dfd747"))
+		# Pit stall markings and two strips of tread under each car.
+		for side in [-1,1]:
+			var outer = mid+side*(slot/2-14)
+			var color = GOLD if selected else Color("afc7c580")
+			var track_x = mid+side*a.race_size.x*zoom*0.31
+			for k in 32:
+				slab(track_x-12,153+k*12,24,8,Color("030b152e"),side*3)
+			for y in [159,530]:
+				line(outer,y,outer-side*25,y,color,4)
+				line(outer,y,outer,y+(25 if y==159 else -25),color,4)
+		draw_body(a,x+Vector2(5,8),zoom*1.025,Color("00000098"))
+		draw_body(a,x,zoom)
+		headlights(a,x,zoom,g.lamp_lift,minf(111,x.y-a.race_size.y*zoom*0.5-126))
+		box(left+3,553,slot-6,123,GOLD if selected else DARK)
+		var ink = INK if selected else PAPER
+		label("#"+a.number,mid,579,25,INK if selected else Color(a.paint),Head,1,slot-20)
+		label(a.name,mid,618,37,ink,Big,1,slot-19)
+		label(a.tag,mid,654,19,INK if selected else FADE,Head,1,slot-21)
+		if not locked:zone("pick"+str(i),left,144,slot,535)
+
 func custom():
 	bg()
 	header("BUILD MY CAR","ONE CUSTOM BUILD PER CHASSIS")
@@ -256,7 +308,7 @@ func custom():
 	var x=m+16
 	var pal=shop.palette
 	portrait(a,x,150,316)
-	image_rect(a.sprite,x+345,156,119,223)
+	draw_body(a,Vector2(x+402,267),minf(224.0/a.race_size.y,143.0/a.race_size.x))
 	slab(x+332,405,139,57,SLATE)
 	label("RACE VIEW",x+402,433,24,WHITE,Head,1)
 	label("PAINT   /   #"+a.number,rx,242,25,TEAL,Head)

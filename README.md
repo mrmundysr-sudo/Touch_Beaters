@@ -6,6 +6,8 @@
 
 ## Your first heat
 
+Open **Garage → View Lineup** to compare the five race bodies at the same scale. Toggle **Lights** to see the twin lamps on #71 and the pop-ups on #82. Tap a car for its portrait, ad and upgrades. During a circuit you can still inspect the lineup, but the driver stays with the same car for all five stops.
+
 Tap **Let's Race → Quick Race → Start Race**. The gold ring follows your car. Gas is automatic. Tap the arrows to turn relative to the driver's seat. In particular, a left turn points up when your car is moving right. Release to let the default assist help with the bend.
 
 - Tap **Boost** when the countdown turns gold for a free launch. During a race, one full bar buys a burst. Hit rivals, collect lightning bolts, land jumps or hold a slide to recharge.

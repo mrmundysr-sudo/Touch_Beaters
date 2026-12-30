@@ -48,7 +48,7 @@ func step(dt):
 		if c.finish>=0 or c.air>0 or c.v.length()<60: continue
 		var f = Vector2.from_angle(c.rot)
 		var side = f.rotated(PI/2)
-		var start = c.p-f*16
+		var start = c.p-f*c.model.race_size.y*0.32
 		var slip = c.skid>42 or c.mud or c.nitro>0
 		if slip or heat.ticks%3==c.id%3:
 			var v = -c.v*0.2+side*rng.randf_range(-52,52)
@@ -56,7 +56,7 @@ func step(dt):
 			emit(start+side*rng.randf_range(-12,12),v,d,rng.randf_range(2,6),0.3 if slip else 0.22,0)
 		if slip:
 			for i in [-1,1]:
-				var pt = start+side*9*i
+				var pt = start+side*c.model.race_size.x*0.33*i
 				trails.append([pt,pt-c.v*dt*1.4,clock])
 	queue_redraw()
 
@@ -65,32 +65,44 @@ func vehicle(c):
 	if c.safe>0 and fmod(c.safe,0.16)<0.07: return
 	var own = c.id==0
 	var size = 1.0+c.z*0.01
+	var body: Vector2 = c.model.race_size
 	var car_y = Vector2(0,c.z)
 	if own:
-		draw_arc(p,30.0+2.0*sin(clock*8),0,TAU,36,Color("141314c7"),5,true)
-		draw_arc(p,30.0+2.0*sin(clock*8),0,TAU,36,GOLD,2.6,true)
+		var radius = maxf(30.0,body.y*0.5+3.5)+1.5*sin(clock*8)
+		draw_arc(p,radius,0,TAU,36,Color("141314c7"),5,true)
+		draw_arc(p,radius,0,TAU,36,GOLD,2.6,true)
 	if c.nitro>0:
-		var tail = p-Vector2.from_angle(c.rot)*14-car_y
+		var tail = p-Vector2.from_angle(c.rot)*(body.y*0.5-11)-car_y
 		for a in [-1,1]:
-			var at = tail+Vector2.from_angle(c.rot+PI/2)*a*7
+			var at = tail+Vector2.from_angle(c.rot+PI/2)*a*body.x*0.25
 			var end = at-Vector2.from_angle(c.rot)*(25+10*sin(clock*65))
 			draw_line(at,end,RED,8,true)
 			draw_line(at,end.lerp(at,0.26),GOLD,5,true)
 	draw_set_transform(p+Vector2(3,5),c.rot+PI/2)
-	image_rect(c.model.sprite,-15,-25,30,53,Color("190f16b7"))
+	draw_body(c.model,Vector2.ZERO,1.045,Color("190f16b7"))
 	draw_set_transform(p-car_y,c.rot+PI/2,Vector2.ONE*size)
+	draw_body(c.model,Vector2.ZERO)
+	# Keep the bright edge readable even when a mip level averages it into the paint.
+	if c.model.trim.size()>=2:
+		draw_polyline(c.model.trim,Color("041419c0"),2.05,true)
+		draw_polyline(c.model.trim,Color("fff6dbed"),1.08,true)
+	var lift = 0.0
 	if heat.road.spec.id=="copper":
-		for x in [-8,8]:
-			draw_colored_polygon(PackedVector2Array([Vector2(x,-20),Vector2(x-18,-76),Vector2(x+18,-76)]),Color("fff2a64d"))
-	image_rect(c.model.sprite,-14,-25,28,50)
-	if c.hit>0.24: image_rect(c.model.sprite,-14,-25,28,50,Color("ffdb7a89"))
+		lift = smoothstep(0.25,0.66,3.0-g.countdown)
+		headlights(c.model,Vector2.ZERO,1.0,lift,58.0)
+	if lift==0.0 and c.model.get("lamps",{}).get("type","")=="popup":
+		var y = (c.model.lamps.y-0.5)*body.y
+		for side in [-1,1]:
+			var x = side*c.model.lamps.x*body.x
+			draw_rect(Rect2(x-1.8,y-1.25,3.6,2.55),Color("210f17bb"),false,0.77,true)
+	if c.hit>0.24: draw_body(c.model,Vector2.ZERO,1.0,Color("ffdb7a89"))
 	for i in mini(6,c.dents):
-		var p0 = Vector2([10,-10,9,-11,8,-7][i],[-17,15,7,-6,18,-19][i])
+		var p0 = Vector2([10,-10,9,-10,8,-7][i],[-17,15,7,-6,18,-19][i])*body/Vector2(28,50)
 		draw_circle(p0,2.4,Color("4a180cc4"))
 		draw_line(p0,p0+Vector2(-2,4),Color("ffdf9a"),1,true)
 	draw_set_transform(Vector2.ZERO)
 	if own:
-		var tag = p-car_y-Vector2(0,44)
+		var tag = p-car_y-Vector2(0,maxf(44.0,body.y*size*0.5+18))
 		slab(tag.x-21,tag.y-11,42,20,INK,3)
 		label("YOU",tag.x,tag.y-2,17,GOLD,Head,1)
 		draw_colored_polygon(PackedVector2Array([tag+Vector2(-6,8),tag+Vector2(6,8),tag+Vector2(0,15)]),GOLD)
@@ -114,7 +126,7 @@ func _draw():
 			var b=ghost[i+1]
 			var p=Vector2(a[0],a[1]).lerp(Vector2(b[0],b[1]),frame-i)
 			draw_set_transform(p,lerp_angle(a[2],b[2],frame-i)+PI/2)
-			image_rect(heat.player.model.sprite,-14,-25,28,50,Color(0.65,1,1,0.54))
+			draw_body(heat.player.model,Vector2.ZERO,1.0,Color(0.65,1,1,0.54))
 			draw_set_transform(Vector2.ZERO)
 	for s in sparks:
 		var k = s[4]/s[5]

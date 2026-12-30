@@ -12,7 +12,7 @@ Use the same path and image format to replace an asset. Leave its Godot import m
 | `art/icon.png` | Opaque 1024 px square with the subject away from the corners |
 | `art/cars/card0.webp` through `card4.webp` | Square garage portraits, roughly 512 px. Leave space for the number at top left. |
 | `art/cars/card5.webp` | Golden Piston artwork for the winner. This file is reserved. |
-| `art/cars/roof0.webp` through `roof4.webp` | Transparent top-down race bodies. Put the front bumper at the top. Center the car. A roughly 120 by 250 px canvas works well. |
+| `art/cars/roof0.webp` through `roof4.webp` | Transparent, tightly cropped overhead bodies. Point the nose up and center the car. Keep its proportions. Aim for 350–480 px high for the lineup. Enable mipmaps. |
 | `art/towns/view0.webp` through `view4.webp` | Panoramic town illustrations. The same file appears in race selection and on the horizon. |
 | `art/props/sheet.webp` | Transparent square atlas with a 4 by 4 grid in row order, indexed from zero |
 | `audio/clay.ogg` | Looping stereo garage and track music. Keep headroom for the engine and impacts. |
@@ -24,7 +24,10 @@ The atlas rows are summer tree, pines, maple and cactus in row one. Row two cont
 1. Copy an entry in `data/cars.json` and append it. Choose a unique lowercase ID and race number. Use fresh stems such as `card_rambler` and `roof_rambler` for the portrait and body. Store the corresponding WebPs in `art/cars/`. No extension goes in the catalog.
 2. Set the six-digit paint color, short name, category, classified price and two-line ad. Keep each line under about 36 characters.
 3. Tune speed, bite and mass on a 1 to 10 scale. Bite increases steering, grip and acceleration. Mass helps win shoving matches and costs acceleration. Pitch controls the engine note.
-4. Test the new car against a full grid and in the paint editor. The garage displays five choices per page. A race fields the player and four rivals.
+4. Set `race_length` to the illustrated bumper-to-bumper length in track units. The default is 50. The artist can use 40–60, with a maximum width of 32. The texture sets the aspect ratio. Shadow, ghost, damage, tire marks and paint preview follow the drawing. Physics use the common contact model for every car.
+5. Set `lamps` to place the lights. The type can be `round`, `twins`, `popup` or `beam`. The x value measures the distance from the centerline to one light as a fraction of width. The y value measures from the top as a fraction of height. Switch on **Lights** in **View Lineup** to check both positions. Custom cutouts get beams only.
+6. For fine chrome that vanishes in the wide camera, add a `brightwork` polyline of normalized [x, y] points measured from the image's top left. See #71 for the V down its rear deck. Adjust or remove it when swapping artwork. User cutouts automatically skip this detail.
+7. Test the new car against a full grid and in the paint editor. The paint tool matches the hue of the catalog paint, so choose a swatch close to the illustrated body color. Both garage views display five choices per page. A race fields the player and four rivals.
 
 ## Add a town
 

@@ -42,6 +42,52 @@ func flag(x,y,w,h,n=10,c=PAPER):
 func image_rect(tex,x,y,w,h,col=Color.WHITE):
 	draw_texture_rect(tex,Rect2(x,y,w,h),false,col)
 
+func draw_body(car, at: Vector2, magnification := 1.0, tint := Color.WHITE):
+	var size: Vector2 = car.race_size * magnification
+	draw_texture_rect(car.sprite,Rect2(at-size*0.5,size),false,tint)
+
+func headlights(car, at: Vector2, magnification: float, lift: float, reach: float):
+	if lift<=0.0:return
+	var lamps = car.get("lamps",{"type":"round","x":0.3,"y":0.05})
+	var size: Vector2 = car.race_size * magnification
+	var popup = lamps.type=="popup"
+	var fade = Color(1,0.9,0.51,0)
+	var radius = size.x * (0.046 if lamps.type=="twins" else 0.063)
+	for side in [-1,1]:
+		var lamp = at+size*Vector2(lamps.x*side,lamps.y-0.5)
+		# Let the old pop-ups open a fraction out of sync, like the ad promises.
+		var raised = lift
+		if popup:
+			raised = smoothstep(0.0,0.73,lift) if side<0 else smoothstep(0.35,1.0,lift)
+			var h = radius * raised
+			lamp.y -= h*0.62
+			if h>0.0:
+				var l = lamp.x-radius*1.12
+				var paint = Color(car.paint)
+				box(l-0.13*radius,lamp.y-0.77*h,radius*2.5,3.08*h,INK)
+				box(l,lamp.y+0.9*h,radius*2.23,h*1.18,paint.darkened(0.43))
+				box(l,lamp.y+0.9*h,radius*2.23,h*0.18,paint.lightened(0.51))
+				box(l,lamp.y-0.73*h,radius*2.23,h*0.15,paint.lightened(0.14))
+		var power = smoothstep(0.45 if popup else 0.0,1.0,raised)
+		var core = Color(1,0.88,0.48,0.58*power)
+		if power<=0.0:continue
+		var d = Vector2(radius,0)
+		var far = lamp-Vector2(0,reach)
+		var width = Vector2(reach*0.32,0)
+		draw_polygon(PackedVector2Array([lamp-d,lamp+d,far+width,far-width]),PackedColorArray([core,core,fade,fade]))
+		if lamps.type=="beam":continue
+		for j in 4:
+			draw_circle(lamp,radius*(1.22+0.62*j),Color(1,0.76,0.18,0.079*power))
+		var glass = Color(1,0.99,0.8,power)
+		if popup:
+			draw_circle(lamp,radius*0.84,core)
+			draw_circle(lamp,radius*0.64,glass)
+		else:
+			for bulb in ([-1,1] if lamps.type=="twins" else [0]):
+				var pos = lamp+d*bulb
+				draw_circle(pos,radius,core)
+				draw_circle(pos,radius*0.73,glass)
+
 func point_arrow(p,ang,sz,c,wid):
 	var f = Vector2.from_angle(ang)*sz
 	var r = f.rotated(PI/2)

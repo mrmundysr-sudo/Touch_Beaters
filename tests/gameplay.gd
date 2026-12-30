@@ -83,6 +83,33 @@ func test_contact():
 	for d in near:
 		verify(absf(r.project(crossing,d)-d)<6,"crossing route remains local")
 
+func test_bodies():
+	var models = {}
+	for car in app.garage.cars:
+		models[car.id]=car
+		var sprite = car.sprite.get_image()
+		verify(sprite.detect_alpha()!=Image.ALPHA_NONE,car.id+" transparent sprite")
+		var s = car.race_size
+		verify(is_equal_approx(s.x/s.y,car.sprite.get_size().aspect()),car.id+" correct proportions")
+		verify(s.y>=40 and s.y<=60 and s.x<=32,car.id+" fits starting grid")
+		var anchors = car.get("lamps",{"x":0.3,"y":0.05})
+		verify(anchors.x>0 and anchors.x<0.5 and anchors.y>0 and anchors.y<0.3,car.id+" light position")
+	verify(models.boat.race_size.y>models.wedge.race_size.y and models.wedge.race_size.y>models.jar.race_size.y,"body lengths")
+	verify(models.boat.trim.size()==3 and models.boat.trim[1].y>models.boat.race_size.y*0.40,"chrome reaches rear deck")
+	app.action("garage")
+	app.action("lineup")
+	verify(app.state=="lineup","open lineup")
+	app.action("lamps")
+	app.advance(0.4)
+	verify(app.lamp_lift==1.0,"lights raised")
+	app.action("lamps")
+	app.advance(0.4)
+	verify(app.lamp_lift==0.0,"lights lowered")
+	app.action("pick4")
+	verify(app.state=="garage" and app.garage.active().id=="wedge","lineup picks a car")
+	app.back()
+	verify(app.state=="home","lineup keeps garage return path")
+
 func test_garage():
 	app.profile.driver=2
 	app.garage.edit()
@@ -99,6 +126,15 @@ func test_garage():
 	verify(app.garage.commit(),"save car")
 	var restored=Garage.new()
 	verify(restored.active().name=="MORNING RUN" and restored.active().sprite.get_height()==250,"custom car reload")
+	var custom = restored.active()
+	var bounds = body.get_used_rect().size
+	verify(absf(custom.race_size.aspect()-bounds.aspect())<0.006,"custom cutout aspect preserved")
+	verify(custom.trim.is_empty() and custom.lamps.type=="beam","no stock trim or bulbs on imported art")
+	app.action("garage")
+	app.action("lineup")
+	app.action("pick2")
+	verify(app.garage.active().name=="MORNING RUN","reselecting owned car preserves custom build")
+	app.back()
 	app.profile.cash=999
 	for i in 3:verify(app.garage.buy(0),"buy")
 	verify(not app.garage.buy(0) and app.profile.cash==324,"limit and price")
@@ -132,6 +168,10 @@ func test_flow():
 			verify(int(restored.profile.cup.driver)==2 and restored.active().name=="MORNING RUN","driver retained")
 			app.action("garage")
 			verify(app.locked(),"no switching mid cup")
+			app.action("lineup")
+			app.action("pick1")
+			verify(app.state=="lineup" and app.profile.driver==2,"lineup respects cup lock")
+			app.back()
 			app.back()
 			app.action("go")
 	verify(app.tour_done and app.profile.cup.is_empty(),"cup complete")
@@ -150,6 +190,7 @@ func run():
 	root.add_child(app)
 	test_driving()
 	test_contact()
+	test_bodies()
 	test_garage()
 	test_flow()
 	print("Failures ",failures)
