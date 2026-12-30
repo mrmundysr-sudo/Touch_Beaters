@@ -1,0 +1,110 @@
+name: Build Touch Beaters APK
+on:
+  push:
+    branches: [main, codex/touch-beaters]
+    paths-ignore: ['**/*.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 23
+    env:
+      GODOT_VERSION: 4.7.2
+      PACKAGE: com.mundymorningstudios.touchbeaters
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Godot and Android templates
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          curl --retry 3 -fsSL "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o editor.zip
+          curl --retry 3 -fsSL "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o templates.tpz
+          unzip -q editor.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
+          chmod +x godot
+          target="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$target" "$HOME/.config/godot"
+          unzip -qj templates.tpz templates/android_debug.apk templates/android_release.apk templates/version.txt -d "$target"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -alias androiddebugkey \
+            -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Android Debug,O=Android,C=US'
+          cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<CONF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME_17_X64"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$RUNNER_TEMP/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          CONF
+      - name: Export and verify ARM64 test APK
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          godot --headless --import
+          godot --headless --export-debug Android "$PWD/build/Touch-Beaters-arm64.apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --verbose build/Touch-Beaters-arm64.apk
+          "$tools/zipalign" -c -P 16 4 build/Touch-Beaters-arm64.apk
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Touch-Beaters-Android-APK
+          path: build/Touch-Beaters-arm64.apk
+          if-no-files-found: error
+      - name: Create an x86_64 build for testing
+        run: |
+          sed -i 's|architectures/arm64-v8a=true|architectures/arm64-v8a=false|;s|architectures/x86_64=false|architectures/x86_64=true|' export_presets.cfg
+          godot --headless --export-debug Android "$RUNNER_TEMP/smoke.apk"
+      - name: Boot Android and test launcher, menu and race inputs
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-35;google_apis;x86_64"
+          "$sdk/sdkmanager" --install "$image" emulator >/dev/null
+          echo no | "$sdk/avdmanager" create avd --force -n beater -k "$image" --device pixel_6
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -avd beater -no-audio -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -no-metrics -camera-back none -camera-front none >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb wait-for-device
+          until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done
+          adb shell input keyevent 82
+          adb shell wm size 720x1560
+          adb shell wm density 260
+          adb install "$RUNNER_TEMP/smoke.apk"
+          adb logcat -c
+          adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
+          mkdir -p build/qa
+          sleep 10
+          adb exec-out screencap -p > build/qa/menu.png
+          adb shell input tap 275 503
+          sleep 3
+          adb exec-out screencap -p > build/qa/events.png
+          adb shell input tap 1220 642
+          sleep 3
+          adb exec-out screencap -p > build/qa/intro.png
+          adb shell input tap 780 586
+          sleep 5
+          adb shell input swipe 174 641 175 641 340
+          adb shell input tap 1403 649
+          sleep 2
+          adb exec-out screencap -p > build/qa/race.png
+          adb shell pidof "$PACKAGE"
+          adb logcat -d | grep -iE 'godot|touchbeaters|Fatal exception' > build/qa/android.txt || true
+          if grep -Ei 'SCRIPT ERROR:|FATAL EXCEPTION:|Parse Error:|Failed to load script' build/qa/android.txt; then exit 1; fi
+          file build/qa/*.png
+          adb emu kill
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Android-test-captures
+          path: build/qa/
+      - name: Race, contact and persistence tests
+        run: bash tests/verify.sh
