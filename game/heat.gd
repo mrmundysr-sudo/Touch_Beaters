@@ -49,7 +49,7 @@ func _init(track: Dictionary, roster:Array, upgrades:Array, settings:Dictionary,
 			"mass":0.7+model.mass*0.076+float(tune[2])*0.06,
 			"s":s,"lane":side, "lap":0, "finish":-1.0, "boost":1.0,"nitro":0.0,
 			"air":0.0, "hang":0.0, "z":0.0, "skid":0.0, "turn":0.0, "slide":0.0,
-			"mud":false, "hit":0.0, "dents":0, "hits":0, "jumps":0, "bottles":0,
+			"cross_hits":0,"landings":0,"shots":0,"mud":false, "hit":0.0, "dents":0, "hits":0, "jumps":0, "bottles":0,
 			"max_s":s, "stuck":0.0, "safe":0.0, "cool":0.0, "wrong":0.0,
 			"choice":side,"think":rng.randf_range(0.6,1.6), "phase":rng.randf_range(0,TAU),
 			"attack":rng.randf_range(2.0,4.8), "pace":rng.randf_range(0.95,1.04),
@@ -85,13 +85,13 @@ func ai(c):
 	var target = road.pos(c.s+47+c.v.length()*0.096,lane)
 	var diff = wrapf((target-c.p).angle()-c.rot,-PI,PI)
 	var steer = clampf(diff*2.0,-1,1)
-	var pace = [0.78,0.90,0.985][difficulty]*c.pace
+	var pace = [0.785,0.936,1.025][difficulty]*c.pace
 	# The pack's catch-up is limited and goes away on the last straight.
 	if absf(player.s - c.s)>95 and c.s < road.length*laps-300:
 		pace *= clampf(1+(player.s-c.s)*0.00028,0.93,1.075)
-	var speed_factor = pace * clampf(1.05-absf(curve)*0.225,0.64,1.0)
-	var fire = c.attack<0 and absf(curve)<0.44 and c.boost>=1 and c.v.length()>132
-	if fire: c.attack = rng.randf_range(4.6,8.0)
+	var speed_factor = pace * clampf(1.05-absf(curve)*[0.24,0.201,0.15][difficulty],0.64,1.0)
+	var fire = c.attack<0 and absf(curve)<[0.35,0.46,0.52][difficulty] and c.boost>=1 and c.v.length()>132
+	if fire: c.attack = rng.randf_range(4.6,8.0)*[1.25,0.82,0.45][difficulty]
 	return [steer,false,fire,speed_factor]
 
 func recover(c):
@@ -118,7 +118,8 @@ func drive(c, control:Array):
 	c.safe = maxf(0,c.safe-dt)
 	c.nitro = maxf(0,c.nitro-dt)
 	if control[2] and c.boost>=0.999 and c.nitro<=0:
-		c.boost -= 1.0
+		c.boost = maxf(0,c.boost-1.0)
+		c.shots += 1
 		c.nitro = 0.70
 		events.append(["boost",c.p,human])
 	var velocity = c.v.length()
@@ -161,6 +162,7 @@ func drive(c, control:Array):
 		c.z = 24.0*sin(PI*c.air/c.hang)
 		if c.air<=0:
 			c.z = 0
+			c.landings += 1
 			events.append(["land",c.p,human])
 			reward(c,0.36)
 	else:
@@ -244,6 +246,7 @@ func contact(a,b):
 		b.rot += f2.normalized().cross(n)*0.18*(1-wa)
 		for c in [a,b]:
 			c.dents += 1
+			if road.spec.id=="peanut" and c.p.distance_to(Vector2(640,350))<88:c.cross_hits+=1
 			c.hits += 1
 			reward(c,0.67 if close>87 else 0.43)
 		events.append(["slam",(a.p+b.p)*0.5,a.id==0 or b.id==0,close])

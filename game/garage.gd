@@ -2,7 +2,7 @@ extends RefCounted
 const PAINTS = ["24dcd0","ff652d","eebe2a","b9ec48","ee478b","9b82ff","479afe","eee5cf","585c65"]
 const SaveFile = "user://profile.json"
 const DEFAULTS = {
-	"cash":0,"tunes":{},"driver":0,"track":0,"garage":{},"custom":false,
+	"cash":0,"bounties":{},"tunes":{},"driver":0,"track":0,"garage":{},"custom":false,
 	"music":true,"audio":true,"buzz":true,"assist":true,"difficulty":1,"zoom":false,
 	"best":{},"trophies":0,"starts":0,"wins":0,"hits":0,"cup":{},"help_seen":false
 }
@@ -153,6 +153,7 @@ func refresh():
 		# Preserve the windshield, chrome, hand-painted numbers and primer.
 		var paint = Color(draft.paint)
 		var image = base().sprite.get_image()
+		image.clear_mipmaps()
 		image.convert(Image.FORMAT_RGBA8)
 		for y in range(image.get_height()):
 			for x in range(image.get_width()):
@@ -161,6 +162,7 @@ func refresh():
 				if c.s>0.42 or (base().id=="mule" and c.v>0.78 and c.s<0.23):
 					var col = Color.from_hsv(paint.h,paint.s,clampf(c.v*paint.v*1.12,0.07,1.0),c.a)
 					image.set_pixel(x,y,col)
+		image.generate_mipmaps()
 		custom_car.sprite = ImageTexture.create_from_image(image)
 
 func commit():

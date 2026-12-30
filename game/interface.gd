@@ -83,8 +83,8 @@ func _draw():
 		"pause": paused()
 		"confirm": confirm()
 		"options": options()
-	if g.timer>0:
-		var y=106 if g.state=="race" else 659
+	if g.timer>0 and g.state!="race":
+		var y=659
 		var sx=clampf(Head.get_string_size(g.toast,HORIZONTAL_ALIGNMENT_LEFT,-1,26).x+46,210,720)
 		slab(center-sx/2,y-22,sx,44,INK)
 		label(g.toast,center,y,26,GOLD,Head,1)
@@ -178,7 +178,11 @@ func events():
 	label(car.name,rx+rw/2,409,38,PAPER,Big,1,rw)
 	label("#"+car.number+"   /   "+car.tag,rx+rw/2,447,22,Color(car.paint),Head,1,rw)
 	button("garage","PIT STOP" if tour else "CHANGE CAR",rx,493,rw,68,SLATE,32)
-	label(t.brief,m,641,27,PAPER,Head,0,u*0.59)
+	if active!=2 and t.has("bounty"):
+		label(t.brief,m,620,26,PAPER,Head,0,u*0.59)
+		var done = p.bounties.has(t.id)
+		label(("BOUNTY WON    /    " if done else "$200 BOUNTY    /    ")+t.bounty,m,660,23,TEAL if done else GOLD,Head,0,u*0.59)
+	else:label(t.brief,m,641,27,PAPER,Head,0,u*0.59)
 	var caption="START RACE" if active==0 else "CHASE GHOST" if active==2 and p.best.has(shop.ghost_key()) else "SET A TIME"
 	if active==1:caption="RACE  %d / %d"%[int(p.cup.get("next",0))+1,shop.tracks.size()]
 	button("go",caption,w-m-u*0.36,598,u*0.36,84,GOLD,47)
@@ -229,10 +233,12 @@ func garage():
 	else:label("Car locked for this tour",lx+sx/2,533,26,FADE,Head,1)
 	label("Parts stay with this chassis",mid+data_width/2,535,23,FADE,Head,1,data_width)
 	button("back_select","READY",rx+6,498,right-12,64,GOLD,34)
-	var slot=u/shop.cars.size()
-	for i in shop.cars.size():
+	var scroll=shop.cars.size()>5
+	var slot=(u-(108 if scroll else 0))/mini(5,shop.cars.size())
+	if scroll:button("more","MORE",w-m-92,591,88,90,SLATE,25)
+	for i in range(g.garage_page*5,mini(shop.cars.size(),g.garage_page*5+5)):
 		var a=shop.cars[i]
-		var x=m+slot*i
+		var x=m+slot*(i%5)
 		var selected=i==p.driver
 		var locked=g.locked() and not selected
 		box(x,591,slot-7,91,GOLD if selected else DARK)
@@ -245,7 +251,7 @@ func custom():
 	bg()
 	header("BUILD MY CAR","ONE CUSTOM BUILD PER CHASSIS")
 	var a=shop.custom_car
-	var rx=center-54
+	var rx=maxf(center-54,m+508)
 	var width=w-m-rx-18
 	var x=m+16
 	var pal=shop.palette
@@ -292,7 +298,7 @@ func hud():
 	label("%d / %d"%[lap,h.laps],m+210,36,38,PAPER,Big)
 	line(m+302,14,m+302,57,SLATE,2)
 	label(time_text(h.time),m+326,36,37,PAPER,Big)
-	label(track.town+"   /   "+track.state,center+16,36,31,GOLD,Big,1,251)
+	label(g.toast if g.timer>0 else track.town+"   /   "+track.state,center+16,36,31,GOLD,Big,1,248)
 	label("HITS  %02d"%c.hits,w-m-305,36,25,WHITE,Head,1,115)
 	button("zoom","WIDE" if p.zoom else "CLOSE",w-m-220,9,114,51,SLATE,24)
 	slab(w-m-75,8,77,54,SLATE)
@@ -335,11 +341,12 @@ func hud():
 		var text=str(ceili(g.countdown)) if g.countdown>0 else "GO!"
 		var sc=1+0.12*fposmod(g.countdown,1.0)
 		var y=307 if track.id!="peanut" else 217
-		slab(center-69,y-60,138,123,INK,14)
-		label(text,center,y,int(108*sc),TEAL if g.countdown<=0 else GOLD,Big,1,133)
+		var launch=g.countdown>0 and g.countdown<=0.34
+		slab(center-69,y-60,138,123,GOLD if launch else INK,14)
+		label(text,center,y,int(108*sc),INK if launch else TEAL if g.countdown<=0 else GOLD,Big,1,133)
 		if g.countdown>0:
 			slab(center-177,y+72,354,39,INK)
-			label("AUTO GAS    /    STEER INTO THE BEND",center,y+91,22,WHITE,Head,1)
+			label("TAP BOOST NOW!" if launch else "BOOST ON GOLD FOR A FREE LAUNCH",center,y+91,22,GOLD if launch else WHITE,Head,1)
 	elif c.wrong>0.22:
 		label("WRONG WAY",center,210,52,GOLD,Big,1,320,9)
 
@@ -419,7 +426,9 @@ func result():
 			label("#"+a.number+"   "+a.name+("   /   YOU" if you else ""),right+72,y+28,30,GOLD if you else WHITE,Big,0,room-282)
 			var string=("P%d     /     %d"%[entry.place+1,entry.points]) if is_cup else ("%d     /     "%entry.hits+time_text(entry.finish))
 			label(string,right+room-17,y+28,26,PAPER,Head,2)
-		if not is_cup:label("Unfinished cars ranked by distance at the flag.",right,515,20,FADE)
+		if g.bounty:
+			label("BOUNTY WON    /    "+h.road.spec.bounty+"    +$200",right,515,22,GOLD,Head,0,room)
+		elif not is_cup:label("Unfinished cars ranked by distance at the flag.",right,515,20,FADE)
 	label("TIME   "+time_text(h.time)+"       BEST LAP   "+time_text(h.best)+"       HITS   %d       JUMPS   %d"%[h.player.hits,h.player.jumps],m+7,561,27,WHITE,Head,0,u*0.73)
 	if g.record and not h.solo:label("NEW TRACK BEST!",w-m-5,561,27,GOLD,Head,2)
 	button("quit","RACE NIGHT",m,604,u*0.26,76,SLATE,33)

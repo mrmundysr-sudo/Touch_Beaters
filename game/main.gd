@@ -15,6 +15,9 @@ var heat
 var ghost = []
 var standings = []
 var champ = false
+var bounty = false
+var hole_shot = false
+var garage_page = 0
 var record = false
 var tour_done = false
 var mode = Quick
@@ -143,6 +146,8 @@ func start_heat(retry=false):
 	countdown = 3.0
 	finish_time = 0
 	tour_done=false
+	bounty=false
+	hole_shot=false
 	record=false
 	champ=false
 	set_state("race" if profile.help_seen else "help")
@@ -152,6 +157,9 @@ func start_heat(retry=false):
 func tally():
 	var driver = heat.player.model
 	var t = heat.road.spec
+	if bounty:
+		profile.bounties[t.id]=true
+		heat.coins+=200
 	profile.cash += heat.coins
 	profile.hits += heat.player.hits
 	if mode==Solo:
@@ -224,16 +232,29 @@ func _physics_process(dt):
 
 func race_tick(dt):
 	if countdown>0:
+		if fire:
+			hole_shot = countdown<=0.34
+			fire=false
 		var was = ceili(countdown)
 		countdown=maxf(0,countdown-dt)
 		if ceili(countdown)<was:
 			sound.play("start" if countdown<=0 else "beep")
+			if countdown<=0 and hole_shot:
+				heat.reward(heat.player,1.0)
+				fire=true
+				show_message("HOLESHOT!   FREE BOOST",1.1)
 		return
 	var steer = float(held("right"))-float(held("left"))
 	var drift = held("drift")
 	heat.tick([steer,drift,fire,1.0])
 	fire = false
 	race_effects()
+	var t=heat.road.spec
+	if not heat.solo and not bounty and not profile.bounties.has(t.id) and t.has("metric"):
+		if heat.player.get(t.metric,0)>=t.goal:
+			bounty=true
+			sound.play("buy",-6.0)
+			show_message("BOUNTY!   +$200",1.65)
 	field.step(dt)
 	if heat.complete: tally()
 
@@ -279,10 +300,11 @@ func advance(dt):
 	ui.queue_redraw()
 
 func open_garage():
-	if mode==Cup and not profile.cup.is_empty() and state=="events":
+	if mode==Cup and not profile.cup.is_empty() and state in ["events","result"]:
 		profile.driver=int(profile.cup.driver)
 		profile.custom=profile.cup.custom
 		if profile.custom:garage.load_custom()
+	garage_page=profile.driver/5
 	return_to=state
 	set_state("garage")
 
@@ -305,8 +327,8 @@ func open_custom():
 	move_name()
 
 func move_name():
-	name_input.position=Vector2(screen_w*0.5-54,143)
-	name_input.size=Vector2(screen_w*0.5-margin+36,60)
+	name_input.position=Vector2(maxf(screen_w*0.5-54,margin+520),143)
+	name_input.size=Vector2(screen_w-margin-name_input.position.x-30,60)
 
 func browse():
 	if name_input:name_input.release_focus()
@@ -332,6 +354,7 @@ func action(key):
 	if key.is_empty():return
 	if state!="race":sound.play("tap",-12.0)
 	if key.begins_with("pick"):
+		if locked():return
 		profile.driver=int(key.substr(4))
 		profile.custom=false
 		garage.save()
@@ -370,6 +393,7 @@ func action(key):
 			else:garage.load_custom()
 			garage.save()
 		"choose":browse()
+		"more":garage_page=(garage_page+1)%ceili(garage.cars.size()/5.0)
 		"resetphoto":
 			garage.photo=null
 			garage.current_image=null
@@ -478,7 +502,11 @@ func _input(e):
 
 func _notification(what):
 	if not is_node_ready():return
-	if what==NOTIFICATION_WM_GO_BACK_REQUEST:back()
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
+		if is_instance_valid(dialog) and dialog.visible:
+			dialog.queue_free()
+			return
+		back()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
 		touches.clear()
 		pressed.clear()

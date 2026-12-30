@@ -67,6 +67,7 @@ func make_sample(id):
 	return sample
 
 func play(id,db:=-9.0,pitch:=1.0):
+	if DisplayServer.get_name()=="headless":return
 	if not enabled: return
 	var p = voices[cursor]
 	p.stream = clips[id]
@@ -76,7 +77,8 @@ func play(id,db:=-9.0,pitch:=1.0):
 	cursor = (cursor+1)%voices.size()
 
 func mix(c, driving, menu, dt):
-	if music_on and not song.playing and DisplayServer.get_name()!="headless": song.play()
+	if DisplayServer.get_name()=="headless":return
+	if music_on and not song.playing: song.play()
 	if not music_on and song.playing: song.stop()
 	song.volume_db = move_toward(song.volume_db, -12.0 if menu else (-22.0 if driving else -29.0),dt*20)
 	if not driving or not enabled or not c:

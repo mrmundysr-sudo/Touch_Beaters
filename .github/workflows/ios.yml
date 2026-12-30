@@ -11,18 +11,19 @@ permissions:
 jobs:
   ios:
     name: iPhone and simulator
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 25
     env:
       GODOT_VERSION: 4.7.2
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Install pinned Godot and iOS template
         shell: bash
         run: |
           set -euo pipefail
+          xcodebuild -version
           cd "$RUNNER_TEMP"
           base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
           curl --retry 3 -fsSL "$base/Godot_v${GODOT_VERSION}-stable_macos.universal.zip" -o editor.zip
@@ -54,7 +55,7 @@ jobs:
           test -s Payload/Beaters.app/Beaters.pck
           file Payload/Beaters.app/Beaters
           /usr/bin/zip -qry Touch-Beaters-iPhone-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Touch-Beaters-iPhone-unsigned
           path: build/ios/Touch-Beaters-iPhone-unsigned.ipa
@@ -67,7 +68,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/sim" \
             ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" build
           ditto -c -k --keepParent "$RUNNER_TEMP/sim/Build/Products/Release-iphonesimulator/Beaters.app" Touch-Beaters-Simulator.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Touch-Beaters-Simulator
           path: build/ios/Touch-Beaters-Simulator.zip
