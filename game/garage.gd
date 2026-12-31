@@ -6,8 +6,17 @@ const BOMB_PRICE = 25
 const DEFAULTS = {
 	"cash":0,"bombs":2,"bounties":{},"tunes":{},"driver":0,"track":0,"garage":{},"custom":false,
 	"music":true,"audio":true,"buzz":true,"assist":true,"difficulty":1,"zoom":false,
-	"best":{},"trophies":0,"starts":0,"wins":0,"hits":0,"cup":{},"help_seen":false
+	"best":{},"trophies":0,"starts":0,"wins":0,"hits":0,"cup":{},"help_seen":false,
+	"hero":"","owned":["boat","mule","suit","jar","wedge"],"rides":{},"shelf":[],"rivals":{},
+	"market":{},"mail":[],"news":[],"duel":{},"deals":0,"flips":0,"duels":0,"serial":0
 }
+const STARTERS = ["boat","mule","suit","jar","wedge"]
+const SHELF_LIMIT = 24
+const SLOTS = ["engine","trans","tires","shocks","nitro","bumper"]
+var cast = []
+var parts = {}
+var faults = {}
+var rival_cars = {}
 var profile = DEFAULTS.duplicate(true)
 var cars = []
 var tracks = []
@@ -34,6 +43,11 @@ func _init(read_save := true):
 		c.portrait = load("res://art/cars/"+c.card+".webp")
 	for t in tracks:
 		t.panorama = load("res://art/towns/"+t.view+".webp")
+	cast = JSON.parse_string(FileAccess.get_file_as_string("res://data/cast.json"))
+	for c in cast:
+		c.face = load("res://art/cast/"+c.id+".webp")
+	for a in JSON.parse_string(FileAccess.get_file_as_string("res://data/parts.json")):parts[a.id]=a
+	for a in JSON.parse_string(FileAccess.get_file_as_string("res://data/faults.json")):faults[a.id]=a
 	if read_save:
 		for path in [SaveFile,SaveFile+".bak"]:
 			if not FileAccess.file_exists(path):continue
@@ -44,6 +58,7 @@ func _init(read_save := true):
 	for k in ["track","driver","difficulty","cash","trophies","wins","hits","starts"]:
 		profile[k]=int(profile[k])
 	profile.driver = clampi(profile.driver,0,cars.size()-1)
+	repair_save()
 	profile.bombs = clampi(int(profile.bombs),0,BOMB_LIMIT)
 	profile.track = clampi(profile.track,0,tracks.size()-1)
 	var driver=profile.driver
@@ -72,6 +87,222 @@ func save():
 			save_failed=true
 			return
 	save_failed = dir.rename("profile.json.tmp","profile.json")!=OK
+
+# Older saves keep every car they had. Anything a newer catalog doesn't know is dropped.
+func repair_save():
+	for k in ["deals","flips","duels","serial"]:profile[k]=int(profile[k])
+	profile.owned = profile.owned.filter(func(id):return index_of(id)>=0)
+	if profile.owned.is_empty():profile.owned=STARTERS.duplicate()
+	profile.shelf = profile.shelf.filter(func(a):return parts.has(a.id))
+	for id in profile.rides:
+		var r = profile.rides[id]
+		r.faults = r.faults.filter(func(f):return faults.has(f))
+		for slot in r.parts.keys():
+			if not parts.has(r.parts[slot].id):r.parts.erase(slot)
+	if person(profile.hero).is_empty():profile.hero=""
+	# A stake is only ever held for the length of a heat. Hand it back after a crash.
+	if not profile.duel.is_empty():
+		profile.cash+=int(profile.duel.get("stake",0))
+		profile.duel={}
+	if not owns(profile.driver):profile.driver=index_of(profile.owned[0])
+	var cup = profile.cup
+	if not cup.is_empty() and not cup.has("field"):
+		# Standings used to be stored by chassis. Hand each row to a named rival.
+		cup.field=pick_field(0,profile.starts)
+		var mine = cars[int(cup.driver)].id
+		for table in ["points","wins"]:
+			var fresh = {}
+			var n = 0
+			for id in cup.get(table,{}):
+				if id==mine:fresh["you"]=int(cup[table][id])
+				elif n<cup.field.size():
+					fresh[cup.field[n]]=int(cup[table][id])
+					n+=1
+			cup[table]=fresh
+
+func index_of(id):
+	for i in cars.size():
+		if cars[i].id==id:return i
+	return -1
+
+func owns(i):
+	return profile.owned.has(cars[i].id)
+
+func owned_cars():
+	var out = []
+	for i in cars.size():
+		if owns(i):out.append(i)
+	return out
+
+func person(id):
+	for c in cast:
+		if c.id==id:return c
+	return {}
+
+func hero():
+	return person(profile.hero)
+
+func perk(key,fallback=0.0):
+	var h = hero()
+	return fallback if h.is_empty() else h.perk.get(key,fallback)
+
+func serial():
+	profile.serial+=1
+	return "n%d"%profile.serial
+
+func ride(id):
+	if not profile.rides.has(id):profile.rides[id]={"faults":[],"parts":{}}
+	return profile.rides[id]
+
+func tune_of(id):
+	return profile.tunes.get(id,[0,0,0])
+
+func part_power(a):
+	return lerpf(0.5,1.0,clampf(a.cond/100.0,0.0,1.0))
+
+# Everything bolted to a chassis, minus everything wrong with it.
+func total(r):
+	var out = {"speed":0.0,"grip":0.0,"mass":0.0,"launch":0.0,"nitro":0.0,"land":0.0,"mud":0.0}
+	for slot in r.parts:
+		var a = r.parts[slot]
+		for k in parts[a.id].fx:out[k]+=parts[a.id].fx[k]*part_power(a)
+	for f in r.faults:
+		for k in faults[f].fx:out[k]+=faults[f].fx[k]
+	return out
+
+func mods():
+	var out = total(ride(base().id))
+	for k in ["grip","mass","nitro","land","mud"]:out[k]+=perk(k)
+	out.hit=perk("hit",1.0)
+	out.drift=perk("drift",1.0)
+	return out
+
+func rating(id,r=null,levels=null):
+	var c = cars[index_of(id)]
+	if r==null:r=ride(id)
+	if levels==null:levels=tune_of(id)
+	var t = total(r)
+	var n = (c.speed+t.speed/5.4+levels[0]*0.93)*11.0+(c.bite+t.grip+levels[1]*0.85)*8.0+(c.mass+(t.mass+levels[2]*0.06)/0.076)*4.0
+	return maxi(1,roundi(n+t.launch*70.0+t.nitro*110.0+t.land*45.0+t.mud*10.0))
+
+func part_value(a):
+	return snappedi(int(parts[a.id].price*(0.32+0.68*a.cond/100.0)),5)
+
+func fix_cost(id,fault,discount=true):
+	var k = perk("repair",1.0) if discount else 1.0
+	return maxi(5,snappedi(int(faults[fault].cost*(0.62+cars[index_of(id)].price/1700.0)*k),5))
+
+func car_value(id,r=null,levels=null):
+	var c = cars[index_of(id)]
+	if r==null:r=ride(id)
+	if levels==null:levels=tune_of(id)
+	var n = float(c.price)
+	for k in levels:n+=int(k)*55
+	for slot in r.parts:n+=part_value(r.parts[slot])*0.75
+	for f in r.faults:n-=fix_cost(id,f,false)*1.05
+	return maxi(snappedi(int(c.price*0.18),5),snappedi(int(n),5))
+
+func repair(fault):
+	var r = ride(base().id)
+	var cost = fix_cost(base().id,fault)
+	if not r.faults.has(fault) or profile.cash<cost:return false
+	profile.cash-=cost
+	r.faults.erase(fault)
+	save()
+	return true
+
+func shelf_part(uid):
+	for a in profile.shelf:
+		if a.uid==uid:return a
+	return null
+
+func install(uid):
+	var a = shelf_part(uid)
+	if a==null:return false
+	var r = ride(base().id)
+	var slot = parts[a.id].slot
+	profile.shelf.erase(a)
+	if r.parts.has(slot):profile.shelf.append(r.parts[slot])
+	r.parts[slot]=a
+	save()
+	return true
+
+func uninstall(slot):
+	var r = ride(base().id)
+	if not r.parts.has(slot) or profile.shelf.size()>=SHELF_LIMIT:return false
+	profile.shelf.append(r.parts[slot])
+	r.parts.erase(slot)
+	save()
+	return true
+
+func add_car(id,r,levels=[0,0,0]):
+	if not profile.owned.has(id):profile.owned.append(id)
+	profile.rides[id]=r
+	profile.tunes[id]=levels.duplicate()
+
+# The saved paint design stays on file, so buying the chassis back restores it.
+func remove_car(id):
+	profile.owned.erase(id)
+	profile.rides.erase(id)
+	profile.tunes.erase(id)
+	if profile.garage.has(id):profile.garage[id].enabled=false
+	if base().id==id:select_car(index_of(profile.owned[0]))
+
+func tour_car():
+	return "" if profile.cup.is_empty() else cars[int(profile.cup.driver)].id
+
+func can_part_with(id):
+	return profile.owned.size()>1 and profile.owned.has(id) and tour_car()!=id
+
+func rival(id):
+	if not profile.rivals.has(id):
+		profile.rivals[id]={"car":person(id).car,"power":0,"cash":260,"mood":0,"shelf":[]}
+	return profile.rivals[id]
+
+# Two hometown racers show up at every stop. The rest of the grid travels.
+func pick_field(at,turn):
+	var home = []
+	var away = []
+	for c in cast:
+		if c.id==profile.hero:continue
+		if c.town==tracks[at].id:home.append(c.id)
+		else:away.append(c.id)
+	var out = home.duplicate()
+	var i = 0
+	while out.size()<4:
+		out.append(away[posmod(int(turn)*2+i*3,away.size())])
+		away.erase(out.back())
+		i+=1
+	return out
+
+func rival_entry(id):
+	var who = person(id)
+	var r = rival(id)
+	var c = rival_cars.get(id)
+	if c==null or c.id!=r.car:
+		var stock = cars[index_of(r.car)]
+		c = stock.duplicate()
+		c.paint=who.paint
+		c.number=who.number
+		c.source_color=stock.paint
+		c.sample=stock.paint
+		c.has_photo=false
+		c.cutout=false
+		c.originals=[stock.portrait,stock.sprite]
+		c.finalized=true
+		c.racer=id
+		c.driver=who.short
+		rival_cars[id]=c
+	var n = float(r.power)
+	c.mods={"speed":n*2.3,"grip":n*0.16,"mass":n*0.012,"launch":n*0.03}
+	return c
+
+func player_entry():
+	var c = active()
+	c.mods=mods()
+	c.racer="you"
+	c.driver="YOU"
+	return c
 
 func base():
 	return cars[profile.driver]

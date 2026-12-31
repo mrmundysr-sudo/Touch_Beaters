@@ -51,12 +51,17 @@ func _init(track: Dictionary, roster:Array, upgrades:Array, settings:Dictionary,
 		var s = float(grid[i][0]) if not solo else -12.0
 		var side = float(grid[i][1])
 		var tune = upgrades if i==0 else [0,0,0]
+		# Used parts, unfixed faults and driver perks. A stock car has none of these.
+		var mods = model.get("mods",{})
 		var p = road.pos(s,side)
 		var car = {
 			"id":i, "model":model, "p":p, "v":Vector2.ZERO, "rot":road.tangent(s).angle(),
-			"speed":205.0+model.speed*5.4+float(tune[0])*5.0,
-			"grip":model.bite+float(tune[1])*0.85,
-			"mass":0.7+model.mass*0.076+float(tune[2])*0.06,
+			"speed":maxf(178.0,205.0+model.speed*5.4+float(tune[0])*5.0+mods.get("speed",0.0)),
+			"grip":clampf(model.bite+float(tune[1])*0.85+mods.get("grip",0.0),1.5,15.0),
+			"mass":maxf(0.6,0.7+model.mass*0.076+float(tune[2])*0.06+mods.get("mass",0.0)),
+			"launch":clampf(1.0+mods.get("launch",0.0),0.55,1.6),"burst":clampf(0.70+mods.get("nitro",0.0),0.45,1.15),
+			"land":maxf(0.08,0.36+mods.get("land",0.0)),"wade":clampf(mods.get("mud",0.0),0.0,1.0),
+			"contact":mods.get("hit",1.0),"slip":mods.get("drift",1.0),
 			"s":s,"lane":side, "lap":0, "finish":-1.0, "boost":1.0,"nitro":0.0,
 			"air":0.0, "hang":0.0, "z":0.0, "skid":0.0, "turn":0.0, "slide":0.0,
 			"cross_hits":0,"landings":0,"shots":0,"mud":false, "hit":0.0, "dents":0, "hits":0, "jumps":0, "bottles":0,
@@ -68,7 +73,7 @@ func _init(track: Dictionary, roster:Array, upgrades:Array, settings:Dictionary,
 	for a in track.cans:
 		cans.append({"pos":road.pos(a[0]*road.length,a[1]),"respawn":0.0})
 	player = cars[0]
-	rank = 1 if solo else 3
+	rank = 1 if solo else mini(3,cars.size())
 	bombs = clampi(int(settings.get("bombs",0)),0,BOMB_LIMIT)
 	if not solo:
 		# Keep pickup randomness independent of AI lanes and throttle.
@@ -199,7 +204,7 @@ func drive(c, control:Array):
 	if control[2] and c.boost>=0.999 and c.nitro<=0:
 		c.boost = maxf(0,c.boost-1.0)
 		c.shots += 1
-		c.nitro = 0.70
+		c.nitro = c.burst
 		events.append(["boost",c.p,human])
 	var velocity = c.v.length()
 	var now = road.tangent(c.s)
@@ -234,7 +239,7 @@ func drive(c, control:Array):
 		top *= 0.84
 	if c.nitro>0: top *= 1.52
 	if brake: top *= 0.49
-	elif c.mud: top *= 0.63 if c.nitro<=0 else 0.86
+	elif c.mud: top *= lerpf(0.63 if c.nitro<=0 else 0.86,1.0,c.wade)
 	if dirt>0: top *= clampf(1.0-dirt*0.026,0.46,1)
 	if c.air>0:
 		c.air = maxf(0,c.air-dt)
@@ -243,19 +248,19 @@ func drive(c, control:Array):
 			c.z = 0
 			c.landings += 1
 			events.append(["land",c.p,human])
-			reward(c,0.36)
+			reward(c,c.land)
 	else:
-		var force = (223+14*c.grip)/c.mass
+		var force = (223+14*c.grip)/c.mass*c.launch
 		if c.nitro>0: force = 700
 		if forward>top: force = 395 if brake or dirt>0 or c.mud else 135
 		forward = move_toward(forward,top,force*dt)
-		var bite = (6.8+c.grip*0.75)*(0.35 if slip else 1.0)
+		var bite = (6.8+c.grip*0.75)*(0.35 if brake else lerpf(0.35,1.0,c.wade) if slip else 1.0)
 		lateral *= exp(-bite*dt)
 		c.v = f*forward+side*lateral
 	c.skid = absf(lateral)
 	if c.skid>42 and velocity>123 and c.air<=0 and brake:
 		c.slide += dt
-		reward(c,dt*0.47)
+		reward(c,dt*0.47*c.slip)
 	c.p += c.v*dt
 	c.s = road.project(c.p,old_s)
 	c.lane = road.offset(c.p,c.s)
@@ -327,8 +332,8 @@ func contact(a,b):
 			c.dents += 1
 			if road.spec.id=="peanut" and c.p.distance_to(Vector2(640,350))<88:c.cross_hits+=1
 			c.hits += 1
-			reward(c,0.67 if close>87 else 0.43)
-		events.append(["slam",(a.p+b.p)*0.5,a.id==0 or b.id==0,close])
+			reward(c,(0.67 if close>87 else 0.43)*c.contact)
+		events.append(["slam",(a.p+b.p)*0.5,a.id==0 or b.id==0,close,b.id])
 
 func tick(control:Array,detonate:=false):
 	events.clear()

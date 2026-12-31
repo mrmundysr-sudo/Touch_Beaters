@@ -1,0 +1,16 @@
+[
+ {"id":"gasket","name":"BLOWN HEAD GASKET","cost":170,"say":"runs a little sweet","fx":{"speed":-13,"launch":-0.08}},
+ {"id":"rod","name":"KNOCKING ROD","cost":210,"say":"has a nice rhythm to it","fx":{"speed":-16}},
+ {"id":"plugs","name":"FOULED PLUGS","cost":45,"say":"coughs when it's shy","fx":{"speed":-5,"launch":-0.04}},
+ {"id":"clutch","name":"SLIPPING CLUTCH","cost":110,"say":"clutch is easygoing","fx":{"launch":-0.2}},
+ {"id":"second","name":"NO SECOND GEAR","cost":130,"say":"three good gears out of four","fx":{"launch":-0.15,"speed":-3}},
+ {"id":"bald","name":"BALD TIRES","cost":80,"say":"tires are broken in","fx":{"grip":-1.6}},
+ {"id":"bent","name":"BENT FRAME","cost":190,"say":"goes left on its own, which is handy","fx":{"grip":-1.4,"speed":-5}},
+ {"id":"shocks","name":"BLOWN SHOCKS","cost":75,"say":"rides like a boat","fx":{"land":-0.2,"grip":-0.6}},
+ {"id":"rust","name":"RUSTED FLOOR PANS","cost":90,"say":"has natural ventilation","fx":{"mass":-0.09}},
+ {"id":"bumper","name":"MISSING BUMPER","cost":55,"say":"weight reduction already done","fx":{"mass":-0.07}},
+ {"id":"bearing","name":"SQUEALING WHEEL BEARING","cost":60,"say":"you will hear it coming","fx":{"speed":-6}},
+ {"id":"steer","name":"SLOPPY STEERING BOX","cost":95,"say":"steering is a conversation","fx":{"grip":-1.1}},
+ {"id":"fuel","name":"CLOGGED FUEL LINE","cost":50,"say":"saves you gas","fx":{"nitro":-0.1,"speed":-3}},
+ {"id":"wasps","name":"WASP NEST IN DASH","cost":35,"say":"comes with pets","fx":{"grip":-0.4}}
+]

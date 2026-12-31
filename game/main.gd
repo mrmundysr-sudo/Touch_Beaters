@@ -5,11 +5,16 @@ const Heat = preload("res://game/heat.gd")
 const Arena = preload("res://game/arena.gd")
 const Field = preload("res://game/field.gd")
 const Audio = preload("res://game/sound.gd")
-const UI = preload("res://game/interface.gd")
+const UI = preload("res://game/market_view.gd")
+const Dealer = preload("res://game/dealer.gd")
 const Quick=0
 const Cup=1
 const Solo=2
+const Duel=3
 var garage
+var dealer
+var duel = {}
+var verdict = ""
 var profile
 var heat
 var ghost = []
@@ -71,6 +76,7 @@ func _ready():
 		paint_shop.ready_to_race.connect(func():
 			if field and heat:field.queue_redraw())
 	audio_setup()
+	dealer = Dealer.new(self,20261 if testing else 0)
 	world = Node2D.new()
 	add_child(world)
 	# One offscreen pass per heat. Reuse a single texture for the clay, barriers,
@@ -125,7 +131,10 @@ func layout():
 	ui.queue_redraw()
 
 func set_state(next):
+	if next in ["home","events","race"]:dealer.trail.clear()
+	if next in ["home","events"] and mode==Duel:mode=Quick
 	state = next
+	garage_page=clampi(garage_page,0,maxi(0,ceili(garage.owned_cars().size()/5.0)-1))
 	controls.clear()
 	pressed.clear()
 	touches.clear()
@@ -151,23 +160,30 @@ func buzz(ms):
 func track():
 	if mode==Cup:
 		return garage.tracks[int(profile.cup.get("next",0))]
+	if mode==Duel:return garage.tracks[int(duel.track)]
 	return garage.tracks[profile.track]
 
+func field_ids():
+	if mode==Duel:return [duel.who]
+	if mode==Cup:
+		return profile.cup.field if profile.cup.has("field") else garage.pick_field(0,profile.starts)
+	return garage.pick_field(profile.track,profile.starts)
+
 func lineup():
-	var current = garage.active()
-	var entries = [current]
-	var pool = []
-	for i in garage.cars.size():
-		if i!=profile.driver:pool.append(garage.car_at(i))
-	# A seeded rotation keeps the same opponents for a tour and rotates the grid.
-	var first = 0 if mode==Cup else posmod(profile.track,pool.size())
-	for j in mini(4,pool.size()):
-		entries.append(pool[(first+j)%pool.size()])
+	var entries = [garage.player_entry()]
+	for id in field_ids():entries.append(garage.rival_entry(id))
 	return entries
+
+func start_duel(m):
+	duel = m.duplicate()
+	dealer.market.open_duel(m)
+	mode = Duel
+	profile.help_seen=true
+	start_heat()
 
 func start_heat(retry=false):
 	if mode==Cup and profile.cup.is_empty():
-		profile.cup={"next":0,"driver":profile.driver,"custom":profile.custom,"points":{},"wins":{}}
+		profile.cup={"next":0,"driver":profile.driver,"custom":profile.custom,"points":{},"wins":{},"field":garage.pick_field(0,profile.starts)}
 		garage.save()
 	if mode==Cup:
 		profile.driver = int(profile.cup.driver)
@@ -189,6 +205,7 @@ func start_heat(retry=false):
 	hole_shot=false
 	record=false
 	champ=false
+	verdict=""
 	set_state("race" if profile.help_seen else "help")
 	if state=="race":sound.play("beep")
 	camera(0.0)
@@ -196,6 +213,7 @@ func start_heat(retry=false):
 func tally():
 	var driver = heat.player.model
 	var t = heat.road.spec
+	heat.coins=roundi(heat.coins*garage.perk("purse",1.0)*(1.25 if profile.difficulty==2 and mode!=Solo else 1.0))
 	if bounty:
 		profile.bounties[t.id]=true
 		heat.coins+=200
@@ -217,20 +235,24 @@ func tally():
 		standings.clear()
 		for i in heat.results.size():
 			var c = heat.results[i].model
-			tour.points[c.id]=int(tour.points.get(c.id,0))+Heat.POINTS[i]
-			tour.wins[c.id]=int(tour.wins.get(c.id,0))+int(i==0)
-			standings.append({"car":c,"points":tour.points[c.id],"wins":tour.wins[c.id],"place":i})
+			tour.points[c.racer]=int(tour.points.get(c.racer,0))+Heat.POINTS[i]
+			tour.wins[c.racer]=int(tour.wins.get(c.racer,0))+int(i==0)
+			standings.append({"car":c,"points":tour.points[c.racer],"wins":tour.wins[c.racer],"place":i})
 		standings.sort_custom(func(a,b):
 			if a.points!=b.points:return a.points>b.points
 			if a.wins!=b.wins:return a.wins>b.wins
 			return a.place<b.place)
 		tour_done = tour.next>=garage.tracks.size()
 		if tour_done:
-			champ = standings[0].car.id==driver.id
+			champ = standings[0].car.racer==driver.racer
 			if champ:
 				profile.trophies+=1
 				profile.cash+=500
 			profile.cup={}
+	if mode==Duel:verdict=dealer.market.close_duel(heat.rank==1)
+	if mode!=Solo:
+		if garage.perk("bomb"):profile.bombs=mini(garage.BOMB_LIMIT,profile.bombs+1)
+		dealer.market.tick(heat.results.map(func(c):return c.model.racer))
 	garage.save()
 	set_state("finish")
 	sound.play("finish",-8.0,1.2 if heat.rank==1 else 0.86)
@@ -263,7 +285,10 @@ func race_effects():
 					sound.play("hit",-4.0,randf_range(0.74,1.23))
 					shock = 0.18
 					buzz(42)
-					if timer<=0:show_message(["PAINT SWAP!","THAT'LL BUFF OUT","FENDER BENDER!","HOLD MY TEA!"][heat.player.hits%4],0.65)
+					if timer<=0:
+						var rival=garage.person(heat.cars[e[4]].model.get("racer",""))
+						if not rival.is_empty() and randf()<0.6:show_message(rival.short+": "+rival.hits[randi()%rival.hits.size()],1.05)
+						else:show_message(["PAINT SWAP!","THAT'LL BUFF OUT","FENDER BENDER!","HOLD MY TEA!"][heat.player.hits%4],0.65)
 				"wall":
 					shock=0.09
 					sound.play("thump")
@@ -351,7 +376,7 @@ func advance(dt):
 		if state=="custom":
 			paint_shop.render(garage.custom_car)
 		else:
-			for car in garage.built.values():
+			for car in garage.built.values()+garage.rival_cars.values():
 				if not car.get("baked",false):
 					paint_shop.render(car)
 					break
@@ -371,7 +396,7 @@ func open_garage():
 		profile.driver=int(profile.cup.driver)
 		profile.custom=profile.cup.custom
 		if profile.custom:garage.load_custom()
-	garage_page=profile.driver/5
+	garage_page=maxi(0,garage.owned_cars().find(profile.driver))/5
 	return_to=state
 	set_state("garage")
 
@@ -443,9 +468,11 @@ func picked(ok,files,_filter):
 func action(key):
 	if key.is_empty():return
 	if state!="race":sound.play("tap",-12.0)
+	if dealer.act(key):return
 	if key.begins_with("pick"):
 		if locked():return
 		var index = int(key.substr(4))
+		if not garage.owns(index):return
 		if index!=profile.driver:
 			garage.select_car(index)
 			garage.save()
@@ -486,7 +513,8 @@ func action(key):
 		"back","back_select": back()
 		"race":
 			mode=Cup if not profile.cup.is_empty() else Quick
-			set_state("events")
+			if profile.hero=="":dealer.open_cast("events")
+			else:set_state("events")
 		"quick","cup","solo":
 			mode=["quick","cup","solo"].find(key)
 			if mode==Cup and not profile.cup.is_empty():
@@ -506,7 +534,7 @@ func action(key):
 			profile.garage[garage.base().id].enabled=profile.custom
 			garage.save()
 		"choose":browse()
-		"more":garage_page=(garage_page+1)%ceili(garage.cars.size()/5.0)
+		"more":garage_page=(garage_page+1)%ceili(garage.owned_cars().size()/5.0)
 		"resetphoto":
 			garage.photo=null
 			garage.current_image=null
@@ -521,7 +549,7 @@ func action(key):
 			garage.refresh()
 			if garage.commit():
 				if editing_heat:
-					heat.player.model=garage.active()
+					heat.player.model=garage.player_entry()
 					if mode==Cup and not profile.cup.is_empty():
 						profile.cup.custom=true
 						garage.save()
@@ -529,8 +557,12 @@ func action(key):
 					set_state("race")
 				else:set_state("garage")
 			else:show_message("COULD NOT SAVE CAR")
-		"go":start_heat()
-		"retry":start_heat(true)
+		"go":
+			if mode==Duel:set_state("events")
+			else:start_heat()
+		"retry":
+			if mode==Duel:forfeit()
+			else:start_heat(true)
 		"helpdone":
 			profile.help_seen=true
 			garage.save()
@@ -541,7 +573,9 @@ func action(key):
 		"options":
 			options_from=state
 			set_state("options")
-		"quit":set_state("events")
+		"quit":
+			if mode==Duel and state=="pause":forfeit()
+			else:set_state("events")
 		"home":set_state("home")
 		"resetcup":set_state("confirm")
 		"confirmed":
@@ -559,8 +593,14 @@ func action(key):
 			if key=="buzz":buzz(35)
 			garage.save()
 
+func forfeit():
+	var text = dealer.market.close_duel(false)
+	set_state("events")
+	show_message(text,2.6)
+
 func back():
 	match state:
+		"touchlist","listing","workbench","cast":dealer.back()
 		"race":set_state("pause")
 		"pause":set_state("race")
 		"custom":set_state("pause" if editing_heat else "garage")

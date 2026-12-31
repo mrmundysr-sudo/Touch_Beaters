@@ -130,7 +130,7 @@ func build(car,i):
 	panel.uv=shell
 	panel.material.set_shader_parameter("coat",paint)
 	panel.material.set_shader_parameter("key",Color(car.sample if imported else spec.get("key",car.source_color)))
-	panel.material.set_shader_parameter("gain",1.15 if imported or car.id!="suit" else 1.69)
+	panel.material.set_shader_parameter("gain",1.15 if imported else spec.get("gain",1.69 if car.id=="suit" else 1.15))
 	panel.material.set_shader_parameter("isolate_trim",not card and not imported)
 	stamp.digits=car.number
 	stamp.plate=card or imported
@@ -157,7 +157,7 @@ func build(car,i):
 		a=dim*Vector2(roof_box.x,roof_box.y)
 		b=dim*Vector2(roof_box.z,roof_box.y)
 		c=dim*Vector2(roof_box.x,roof_box.w)
-		if car.id=="mule":stamp.base_color=Cream
+		if car.id=="mule" or spec.get("pale_roof",false):stamp.base_color=Cream
 	stamp.axes=Transform2D(b-a,c-a,a)
 	stamp.queue_redraw()
 	panel.material.set_shader_parameter("clean_roof",roof_box)

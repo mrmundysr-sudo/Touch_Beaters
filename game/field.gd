@@ -123,6 +123,15 @@ func vehicle(c):
 		label("YOU",tag.x,tag.y-2,17,GOLD,Head,1)
 		draw_colored_polygon(PackedVector2Array([tag+Vector2(-6,8),tag+Vector2(6,8),tag+Vector2(0,15)]),GOLD)
 
+func names():
+	# Introduce the grid while the lights count down.
+	for c in heat.cars:
+		if c.id==0 or not c.model.has("driver"):continue
+		var at = c.p+Vector2(0,c.model.race_size.y*0.5+15)
+		var sx = Head.get_string_size(c.model.driver,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+12
+		slab(at.x-sx/2,at.y-9,sx,18,INK,2)
+		label(c.model.driver,at.x,at.y-1,16,readable_paint(c.model),Head,1)
+
 func _draw():
 	if not heat:return
 	for t in trails:
@@ -168,3 +177,4 @@ func _draw():
 	for i in range(heat.cars.size()-1,-1,-1):
 		var c = heat.cars[i]
 		if c.finish<0 or c.id==0: vehicle(c)
+	if g.countdown>0 and not heat.solo:names()

@@ -221,8 +221,228 @@ func test_bombs():
 	app.back()
 	print("Bomb purchases, pickups, stun, recovery, solo and capacity checked.")
 
+func test_parts():
+	var g=app.garage
+	var stock=Heat.new(g.tracks[0],[g.cars[0],g.cars[1]],[0,0,0],app.profile,false,5)
+	verify(stock.cars.size()==2 and stock.rank==2 and stock.player.burst==0.70 and stock.player.land==0.36,"stock physics unchanged")
+	app.action("pick0")
+	var plain=g.rating("boat")
+	for id in ["e6","g5","t5","s5","n5","b5"]:g.profile.shelf.append({"uid":g.serial(),"id":id,"cond":100})
+	app.action("garage")
+	app.action("m_bench")
+	verify(app.state=="workbench","open workbench")
+	for i in 6:
+		app.action("m_slot:%d"%i)
+		app.action("m_fit:0")
+	verify(g.profile.shelf.is_empty() and g.ride("boat").parts.size()==6 and g.rating("boat")>plain+60,"six slots fitted")
+	var built=Heat.new(g.tracks[0],app.lineup(),[3,3,3],app.profile,false,5)
+	verify(built.player.speed>stock.player.speed+20 and built.player.grip>stock.player.grip and built.player.burst>0.9,"parts reach the track")
+	# The fastest boat money can buy still has to lap every course.
+	for t in g.tracks:
+		var sim=Heat.new(t,app.lineup(),[3,3,3],{"difficulty":2,"assist":true},false,77)
+		var saves=0
+		for i in 4200:
+			var turn=sim.road.tangent(sim.player.s).angle_to(sim.road.tangent(sim.player.s+72))
+			sim.tick([clampf(turn*0.78,-1,1),false,absf(turn)<0.2 and i>70,1.0])
+			for e in sim.events:
+				if e[0]=="rescue":saves+=1
+			if sim.complete:break
+		verify(sim.complete and saves<3,"full build laps "+t.id)
+	app.action("m_strip")
+	verify(g.profile.shelf.size()==1 and g.profile.shelf[0].id=="b5","take a part off")
+	g.ride("boat").parts.clear()
+	g.profile.shelf.clear()
+	g.ride("boat").faults=["gasket","bald"]
+	verify(g.rating("boat")<plain,"faults hurt")
+	g.profile.cash=0
+	verify(not g.repair("gasket"),"repairs need cash")
+	g.profile.cash=2000
+	app.action("m_fix:0")
+	app.action("m_fix:0")
+	verify(g.ride("boat").faults.is_empty() and g.profile.cash<2000,"repairs")
+	app.back()
+	verify(app.state=="garage","bench returns to garage")
+	app.back()
+
+func test_market():
+	var g=app.garage
+	var mk=app.dealer.market
+	verify(mk.ads("car").size()==6 and mk.ads("part").size()==12,"full board")
+	var seen={}
+	for i in 60:
+		mk.tick()
+		var here={}
+		for a in mk.ads("car"):
+			seen[a.id]=true
+			verify(not here.has(a.id),"no duplicate cars on one night")
+			here[a.id]=true
+			verify(a.price>=20,"sane price")
+		verify(mk.ads("part").size()==12,"parts restocked")
+	verify(seen.size()>=12,"cars come and go")
+	g.profile.mail.clear()
+	# Buy a car with something wrong with it, honestly described and otherwise.
+	var ad=mk.car_ad("hearse")
+	ad.faults=["plugs"]
+	ad.hidden=["rust","wasps"]
+	mk.p.market.ads.push_front(ad)
+	g.profile.cash=0
+	app.action("m_open")
+	verify(app.state=="touchlist","open touchlist")
+	app.action("m_ad:0")
+	verify(app.state=="listing" and app.dealer.ad==ad,"open ad")
+	app.action("m_buy")
+	verify(not g.profile.owned.has("hearse"),"no credit")
+	g.profile.cash=5000
+	var before=ad.price
+	app.action("m_inspect")
+	verify(ad.seen and ad.hidden.is_empty() and ad.faults.size()==3 and ad.price<before,"inspection finds problems and cuts the price")
+	ad.flex=-1.0
+	before=ad.price
+	app.action("m_offer:2")
+	verify(ad.price<before*0.7 and ad.firm,"lowball accepted")
+	var cash=g.profile.cash
+	app.action("m_buy")
+	verify(g.profile.owned.has("hearse") and g.profile.cash==cash-int(ad.price) and g.ride("hearse").faults.size()==3,"bought with its problems")
+	verify(app.state=="touchlist" and mk.ad(ad.uid)==null,"ad removed")
+	var twin=mk.car_ad("hearse")
+	twin.parts={}
+	var shelf=g.profile.shelf.size()
+	mk.p.market.ads.push_front(twin)
+	mk.buy(twin)
+	verify(g.profile.shelf.size()==shelf+2 and g.profile.owned.count("hearse")==1,"second copy is stripped for parts")
+	var stiff=mk.part_ad()
+	stiff.flex=1.0
+	mk.p.market.ads.append(stiff)
+	mk.haggle(stiff,0)
+	mk.haggle(stiff,0)
+	verify(stiff.firm and stiff.price>=20,"seller digs in after two tries")
+	verify(Garage.new().profile.owned.has("hearse"),"garage growth persists")
+	# Selling
+	app.action("m_tab:2")
+	app.action("m_pick:0")
+	app.action("m_step:0")
+	app.action("m_post")
+	verify(g.profile.market.mine.size()==1 and g.profile.shelf.size()==shelf+1,"post an ad")
+	app.action("m_pull:0")
+	verify(g.profile.market.mine.is_empty() and g.profile.shelf.size()==shelf+2,"pull an ad")
+	mk.post({"kind":"car","id":"hearse"},0)
+	verify(mk.listed("hearse") and not mk.can_sell({"kind":"car","id":"hearse"}),"car listed once")
+	cash=g.profile.cash
+	for i in 40:
+		if g.profile.owned.has("hearse"):mk.sell_mine()
+	verify(not g.profile.owned.has("hearse") and g.profile.cash>cash,"car sells")
+	# Trades respect value, wallets and the need for a ride home.
+	var them=mk.their_items("dot")
+	var swap=mk.my_items()[0]
+	g.rival("dot").cash=100
+	verify(mk.blocked("dot",swap,null,-500)!="","rival wallet limit")
+	verify(mk.blocked("dot",null,them.back(),0)!="" ,"a car needs a car")
+	verify(mk.propose("dot",null,them[0],0)==-1 or mk.propose("dot",null,them[0],0)==0,"nothing for nothing")
+	g.profile.cash=5000
+	verify(mk.propose("dot",null,them[0],3000)==1 and g.shelf_part(them[0].uid)!=null,"buy a part from a rival")
+	var ride=g.rival("rosa").car
+	verify(mk.propose("rosa",{"kind":"car","id":"jar","uid":"jar"},{"kind":"car","id":ride,"uid":ride},2500)==1,"trade cars")
+	verify(g.profile.owned.has(ride) and not g.profile.owned.has("jar") and g.rival("rosa").car=="jar","cars change hands")
+	verify(g.rival_entry("rosa").id=="jar" and g.rival_entry("rosa").number=="33","rival races the traded car in their colors")
+	verify(mk.propose("rosa",{"kind":"car","id":ride,"uid":ride},{"kind":"car","id":"jar","uid":"jar"},2500)==1,"trade back")
+	app.action("m_tab:3")
+	app.action("m_who:1")
+	app.action("m_mine:1")
+	app.action("m_even")
+	verify(app.dealer.cash==0 or mk.feeling(app.dealer.who,app.dealer.my_side(),app.dealer.their_side(),app.dealer.cash)>=1.0,"what would it take")
+	app.action("m_shake")
+	for i in 60:
+		mk.write_mail()
+		var m=g.profile.mail[0]
+		verify(mk.valid(m) and m.who!=g.profile.hero,"valid letter")
+		if m.kind!="duel":mk.accept(m)
+		g.profile.mail.clear()
+	verify(g.profile.cash>=0 and g.profile.owned.size()>0,"never broke by accident")
+	for id in ["boat","mule","suit","jar","wedge"]:
+		if not g.profile.owned.has(id):g.add_car(id,{"faults":[],"parts":{}})
+	app.back()
+	print("Touchlist ads, haggling, inspection, repairs, resale, trades and mail checked.")
+
+func test_cast():
+	var g=app.garage
+	verify(g.cast.size()==10,"ten drivers")
+	for t in g.tracks:
+		verify(g.cast.filter(func(c):return c.town==t.id).size()==2,"two drivers from "+t.town)
+	for c in g.cast:
+		verify(g.index_of(c.car)>=0 and c.face!=null and c.hits.size()==3,"driver card "+c.id)
+	for at in 5:
+		for turn in 9:
+			var ids=g.pick_field(at,turn)
+			var unique={}
+			for id in ids:unique[id]=true
+			verify(unique.size()==4 and not ids.has(g.profile.hero),"four different rivals")
+
+func duel(m,win):
+	app.start_duel(m)
+	verify(app.heat.cars.size()==2 and app.state=="race","one on one")
+	app.countdown=0
+	app.heat.player.s=app.heat.road.length*3-(30 if win else 900)
+	if win:
+		app.heat.player.lap=2
+		app.heat.player.max_s=app.heat.player.s
+		app.heat.player.p=app.heat.road.pos(app.heat.player.s)
+		app.heat.player.rot=app.heat.road.tangent(app.heat.player.s).angle()
+		app.heat.player.v=app.heat.road.tangent(app.heat.player.s)*200
+		while app.state=="race" and app.heat.time<20:app.race_tick(1.0/60)
+	else:
+		app.action("pause")
+		app.action("quit")
+
+func test_duels():
+	var g=app.garage
+	g.profile.cash=500
+	var m={"uid":"q","who":"ray","kind":"duel","want":"","give":"","cash":0,"pink":false,"stake":100,"track":1,"life":3}
+	duel(m,true)
+	verify(app.state=="finish" and app.heat.rank==1 and g.profile.cash>=600 and app.verdict!="","win a bet")
+	app.set_state("result")
+	app.action("go")
+	verify(app.mode==app.Quick and app.state=="events","back to race night")
+	var cash=g.profile.cash
+	duel(m,false)
+	verify(g.profile.cash==cash-100 and app.state=="events" and g.profile.duel.is_empty(),"walking away forfeits the bet")
+	m.pink=true
+	m.stake=0
+	g.rival("ray").car="stepside"
+	if g.profile.owned.has("stepside"):g.remove_car("stepside")
+	duel(m,true)
+	verify(g.profile.owned.has("stepside") and g.rival("ray").car!="stepside","win a pink slip")
+	app.set_state("events")
+	g.select_car(g.index_of("stepside"))
+	duel(m,false)
+	verify(not g.profile.owned.has("stepside") and g.rival("ray").car=="stepside" and g.owns(g.profile.driver),"lose a pink slip")
+	g.profile.duel={"stake":70}
+	g.save()
+	verify(Garage.new().profile.cash==g.profile.cash+70,"interrupted bets are refunded")
+	g.profile.duel={}
+	g.save()
+	app.set_state("home")
+	print("Bets, pink slips, forfeits and refunds checked.")
+
+func test_old_save():
+	var keep=FileAccess.get_file_as_string("user://profile.json")
+	var file=FileAccess.open("user://profile.json",FileAccess.WRITE)
+	file.store_string(JSON.stringify({"cash":321,"driver":3,"track":2,"tunes":{"jar":[2,1,0]},"starts":4,
+		"cup":{"next":2,"driver":3,"custom":false,"points":{"jar":17,"boat":20,"mule":8,"suit":10,"wedge":6},"wins":{"jar":1}}}))
+	file.close()
+	var old=Garage.new()
+	verify(old.profile.cash==321 and old.owned_cars().size()==5 and old.tune()[0]==2,"0.1 garage survives")
+	verify(old.profile.cup.points.you==17 and old.profile.cup.points.size()==5 and old.profile.cup.field.size()==4,"tour in progress survives")
+	file=FileAccess.open("user://profile.json",FileAccess.WRITE)
+	file.store_string(keep)
+	file.close()
+
 func test_flow():
 	app.action("race")
+	verify(app.state=="cast","first launch asks for a driver")
+	app.action("m_face:4")
+	app.action("m_hero")
+	verify(app.state=="events" and app.profile.hero=="goober","driver picked")
+	app.profile.hero=""
 	app.action("cup")
 	app.action("go")
 	verify(app.state=="help","first race instructions")
@@ -284,6 +504,14 @@ func run():
 	test_liveries()
 	test_bombs()
 	test_garage()
+	test_parts()
+	test_market()
+	test_cast()
+	test_duels()
+	test_old_save()
+	app.profile.bombs=99
+	app.action("pick2")
+	app.garage.select_car(2)
 	test_flow()
 	print("Failures ",failures)
 	app.queue_free()

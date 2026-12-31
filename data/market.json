@@ -1,0 +1,116 @@
+{
+ "sellers": [
+  [
+   "COUSIN DWAYNE",
+   0.72,
+   "Call after 9. Not that 9."
+  ],
+  [
+   "PASTOR JIM",
+   0.86,
+   "Proceeds go to the roof."
+  ],
+  [
+   "NIGHT SHIFT KAREN",
+   0.8,
+   "I know what I have."
+  ],
+  [
+   "UNCLE FROG",
+   0.66,
+   "Will take a boat."
+  ],
+  [
+   "TAMMY AT THE DMV",
+   0.88,
+   "Take a number."
+  ],
+  [
+   "A GUY NAMED STEVE",
+   0.7,
+   "Cash. No questions. Mine or yours."
+  ],
+  [
+   "ESTATE OF G. PUGH",
+   0.64,
+   "Everything must go. He did."
+  ],
+  [
+   "LIL' BUCK",
+   0.74,
+   "No lowballers. OK, one lowballer."
+  ],
+  [
+   "MRS. HENDERSON",
+   0.9,
+   "It was my late husband's. He is just late."
+  ],
+  [
+   "THE TWINS",
+   0.76,
+   "We both have to agree."
+  ],
+  [
+   "COACH DILLARD",
+   0.84,
+   "Walk it off."
+  ],
+  [
+   "BARN CAT AUTO",
+   0.82,
+   "Barn not included. Cats negotiable."
+  ]
+ ],
+ "car_lines": [
+  "Ran when parked.",
+  "No low offers, I know what I got.",
+  "Must sell. She found out.",
+  "Clean title, somewhere.",
+  "First $%d takes it.",
+  "Been sitting. So have I.",
+  "Bring a trailer and a friend.",
+  "Test drives at your own risk."
+ ],
+ "part_lines": [
+  "Pulled from a good runner.",
+  "Works great. Sold my car.",
+  "Only dropped it once.",
+  "Swap meet leftover.",
+  "Fits most. Fits yours. Probably.",
+  "Wife wants it off the table.",
+  "Cash or chickens.",
+  "Cleaned it with my good toothbrush."
+ ],
+ "yes": [
+  "Fine. Come get it before I change my mind.",
+  "Deal. You drive a hard bargain and an ugly car.",
+  "Sold. Don't tell my brother."
+ ],
+ "counter": [
+  "Meet me in the middle.",
+  "I can come down a little.",
+  "My last kind price."
+ ],
+ "firm": [
+  "Price is firm. So am I.",
+  "No. And I looked you up.",
+  "I'd rather set it on fire."
+ ],
+ "ghost": "Seller stopped answering. Ad is gone.",
+ "slots": [
+  "engine",
+  "trans",
+  "tires",
+  "shocks",
+  "nitro",
+  "bumper"
+ ],
+ "slot_names": [
+  "ENGINE",
+  "GEARBOX",
+  "TIRES",
+  "SHOCKS",
+  "NITRO",
+  "BUMPER"
+ ]
+}

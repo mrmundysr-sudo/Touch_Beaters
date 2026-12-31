@@ -1,0 +1,63 @@
+name: Test Touch Beaters
+on:
+  push:
+    branches: [touchlist]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GODOT_VERSION: 4.7.2
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Godot and a virtual display
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          curl --retry 3 -fsSL "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o editor.zip
+          unzip -q editor.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
+          chmod +x godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri >/dev/null
+      - name: Import and parse
+        run: |
+          godot --headless --import 2>&1 | tee import.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' import.log
+      - name: Capture every screen
+        if: always()
+        run: |
+          mkdir -p build/captures
+          XDG_DATA_HOME="$PWD/build/qa" CAPTURE_PATH="$PWD/build/captures" LIBGL_ALWAYS_SOFTWARE=1 timeout 400 \
+            xvfb-run -a -s '-screen 0 1600x900x24' godot --audio-driver Dummy --resolution 1560x720 --script tests/screens.gd -- --smoke 2>&1 | tee screens.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' screens.log
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Screens
+          path: build/captures/
+      - name: Racing simulation
+        run: godot --headless --script tests/sim.gd
+      - name: Gameplay, Touchlist and save tests
+        run: |
+          timeout 500 bash tests/verify.sh 2>&1 | tee verify.log
+          ! grep -E 'SCRIPT ERROR' verify.log
+      # TEMP-BEGIN
+      - name: Contact sheet
+        if: always()
+        run: |
+          sudo apt-get install -y -qq imagemagick >/dev/null
+          cd build/captures
+          for f in *.png; do convert "$f" -resize 1040x480 -quality 62 "${f%.png}.jpg"; done
+          tar cf - *.jpg | base64 -w 4000 | sed 's/^/@@/'
+      # TEMP-END

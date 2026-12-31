@@ -18,7 +18,7 @@ func zone(key,x,y,sx,sy):
 
 func button(key,title,x,y,sx,sy=74,fill=SLATE,sz=32,tip=""):
 	var down = g.pressed.values().has(key)
-	var fg = INK if fill in [GOLD,TEAL,PAPER] else WHITE
+	var fg = INK if fill in [GOLD,TEAL,PAPER,LILAC] else WHITE
 	if down:y+=4
 	slab(x,y+5,sx,sy,Color("050d13dc"))
 	slab(x,y,sx,sy,fill.lightened(0.15) if down else fill)
@@ -85,6 +85,7 @@ func _draw():
 		"pause": paused()
 		"confirm": confirm()
 		"options": options()
+		_: screens()
 	if g.timer>0 and g.state!="race":
 		var y=659
 		var sx=clampf(Head.get_string_size(g.toast,HORIZONTAL_ALIGNMENT_LEFT,-1,26).x+46,210,720)
@@ -94,6 +95,10 @@ func _draw():
 		label("DEVICE SAVE FAILED",center,17,19,WHITE,Head,1,320,4)
 	if g.frame<0.13 and g.state not in ["pause","finish","race"]:
 		box(0,0,w,720,Color(0.035,0.06,0.07,0.7-g.frame*5.3))
+
+# The Touchlist screens live in market_view.gd.
+func screens():
+	pass
 
 func home():
 	box(-500,-500,w+1000,1800,INK)
@@ -113,8 +118,20 @@ func home():
 	button("race","LET'S RACE",left,461+bounce,sx,94,GOLD,58)
 	flag(left+sx-71,484+bounce,43,36,9)
 	point_arrow(Vector2(left+42,508+bounce),0.0,15,INK,5)
-	button("garage","GARAGE",left-5,573,sx*0.54,72,TEAL,35)
-	button("options","OPTIONS",left+sx*0.54+13,573,sx*0.46-18,72,SLATE,34)
+	button("garage","GARAGE",left-5,573,sx*0.33,72,TEAL,33)
+	button("m_open","TOUCHLIST",left+sx*0.33+13,573,sx*0.36-14,72,LILAC,33)
+	button("options","OPTIONS",left+sx*0.69+17,573,sx*0.31-22,72,SLATE,30)
+	if not p.mail.is_empty():
+		draw_circle(Vector2(left+sx*0.69-3,576),17,INK)
+		draw_circle(Vector2(left+sx*0.69-3,576),14,RED)
+		label(p.mail.size(),left+sx*0.69-3,576,22,WHITE,Big,1)
+	var h=shop.hero()
+	if not h.is_empty():
+		slab(w-m-288,524,286,82,INK)
+		image_rect(h.face,w-m-280,529,72,72)
+		label("BEHIND THE WHEEL",w-m-196,546,19,TEAL)
+		label(h.short,w-m-196,578,38,PAPER,Big,0,184)
+		zone("m_cast",w-m-292,520,294,90)
 	label("MUNDY MORNING STUDIOS    /    v"+str(ProjectSettings.get_setting("application/config/version")),left,682,19,PAPER,Head,0,440,3)
 	if not p.cup.is_empty():
 		slab(w-m-288,617,286,50,INK)
@@ -167,6 +184,14 @@ func events():
 	box(x,136,cw,433,DARK)
 	image_rect(t.panorama,x,136,cw,115)
 	box(x,248,cw,5,GOLD)
+	if active!=2:
+		var ids=g.field_ids()
+		slab(x+cw-ids.size()*63-15,180,ids.size()*63+15,65,Color("091821d9"),5)
+		for i in ids.size():
+			var who=shop.person(ids[i])
+			var fx=x+cw-(ids.size()-i)*63
+			image_rect(who.face,fx,184,54,54)
+			box(fx,238,54,4,Color(who.paint))
 	label(t.name,x+cw/2,295,51,PAPER,Big,1,cw-52)
 	label(t.town+", "+t.state,x+cw/2,335,24,TEAL,Head,1,cw-145)
 	map_path(t,x+77,370,cw-154,120)
@@ -195,6 +220,7 @@ func garage():
 	button("lineup","VIEW LINEUP",m+402,26,182,57,TEAL,29)
 	button("bomb_shop","     BOMBS   %02d"%p.bombs,w-m-408,26,187,57,VIOLET,28)
 	image_rect(Bomb,w-m-404,30,49,49)
+	button("m_open","TOUCHLIST",m+598,26,minf(190,w-m*2-1022),57,LILAC,28)
 	var car=shop.active()
 	var lx=m+6
 	var sx=336.0
@@ -213,13 +239,15 @@ func garage():
 	label("CLASSIFIEDS   /   $%d OBO"%car.price,mid+12,247,18,Color("8d351d"),Head,0,data_width-22)
 	var lines=car.ad.split("\n")
 	for i in lines.size():label(lines[i],mid+10,277+i*30,29,INK,Pen,0,data_width-19)
+	var bolted=shop.mods()
 	for i in 3:
 		var y=371+i*43
 		label(["SPEED","GRIP","SHOVE"][i],mid,y,22,FADE)
 		var val=[car.speed,car.bite,car.mass][i]
+		var now=val+[bolted.speed/5.4,bolted.grip,bolted.mass/0.076][i]
 		var start=mid+91
 		var bw=(data_width-90)/13.0
-		for k in 13:slab(start+k*bw,y-9,bw-3,19,TEAL if k<val else GOLD if k<val+shop.tune()[i] else SLATE,3)
+		for k in 13:slab(start+k*bw,y-9,bw-3,19,RED if k<val and k+0.5>now else TEAL if k<val else GOLD if k<now+shop.tune()[i]-0.25 else SLATE,3)
 	label("JUNKYARD PARTS",rx,151,37,PAPER,Big,0,right)
 	for i in 3:
 		var y=190+94*i
@@ -237,14 +265,17 @@ func garage():
 			button("custom","EDIT MINE",lx+181,504,sx-181,57,TEAL,25)
 		else:button("custom","+  BUILD MY CAR",lx,504,sx,57,TEAL,28)
 	else:label("Car locked for this tour",lx+sx/2,533,26,FADE,Head,1)
-	label("Parts stay with this chassis",mid+data_width/2,535,23,FADE,Head,1,data_width)
+	var broken=shop.ride(shop.base().id).faults.size()
+	button("m_bench","WORKBENCH",mid,498,data_width-8,64,RED if broken else SLATE,31,"%d REPAIR%s NEEDED"%[broken,"" if broken==1 else "S"] if broken else "POWER RATING  %d"%shop.rating(shop.base().id))
 	button("back_select","READY",rx+6,498,right-12,64,GOLD,34)
-	var scroll=shop.cars.size()>5
-	var slot=(u-(108 if scroll else 0))/mini(5,shop.cars.size())
+	var mine=shop.owned_cars()
+	var scroll=mine.size()>5
+	var slot=(u-(108 if scroll else 0))/mini(5,mine.size())
 	if scroll:button("more","MORE",w-m-92,591,88,90,SLATE,25)
-	for i in range(g.garage_page*5,mini(shop.cars.size(),g.garage_page*5+5)):
+	for j in range(g.garage_page*5,mini(mine.size(),g.garage_page*5+5)):
+		var i=mine[j]
 		var a=shop.car_at(i)
-		var x=m+slot*(i%5)
+		var x=m+slot*(j%5)
 		var selected=i==p.driver
 		var locked=g.locked() and not selected
 		box(x,591,slot-7,91,GOLD if selected else DARK)
@@ -257,7 +288,8 @@ func lineup_view():
 	bg()
 	header("THE LINEUP")
 	var locked = g.locked()
-	var more = shop.cars.size()>5
+	var mine = shop.owned_cars()
+	var more = mine.size()>5
 	var right = w-m
 	if more:
 		button("more","MORE",right-104,26,100,57,TEAL,28)
@@ -265,14 +297,14 @@ func lineup_view():
 	label("CAR LOCKED FOR THIS TOUR" if locked else "TAP A CAR TO SELECT",right-237,54,23,PAPER,Head,2,258)
 	button("lamps","LIGHTS  /  ON" if g.lamps_on else "LIGHTS  /  OFF",right-206,25,198,59,GOLD if g.lamps_on else SLATE,29)
 	var start = g.garage_page*5
-	var count = mini(5,shop.cars.size()-start)
+	var count = mini(5,mine.size()-start)
 	var slot = u/count
 	var zoom = minf(6.5,(slot-28)/32.0)
 	var strip = Color("1b3844").lerp(INK,g.lamp_lift*0.76)
 	box(m,130,u,415,strip)
 	flag(m,126,u,18,9,FADE)
 	for j in count:
-		var i = start+j
+		var i = mine[start+j]
 		var selected = p.driver==i
 		var a = shop.car_at(i)
 		var left = m+slot*j
@@ -418,7 +450,7 @@ func hud():
 		label("SOLO",m+63,36,43,INK,Big,1)
 	else:
 		label(PLACE[h.rank-1],m+44,36,45,INK,Big,1)
-		label("/ 5",m+97,38,27,INK,Head,1)
+		label("/ %d"%h.cars.size(),m+97,38,27,INK,Head,1)
 	label("LAP",m+160,36,23,FADE)
 	label("%d / %d"%[lap,h.laps],m+210,36,38,PAPER,Big)
 	line(m+302,14,m+302,57,SLATE,2)
@@ -512,7 +544,7 @@ func paused():
 	dim()
 	label("RED FLAG",center,142,91,GOLD,Big,1,510,7)
 	for i in 5:
-		button(["resume","custom","retry","options","quit"][i],["RESUME","PAINT & NUMBER","RESTART HEAT","OPTIONS","LEAVE HEAT"][i],center-210,208+i*92,420,72,GOLD if i==0 else TEAL if i==1 else SLATE,36)
+		button(["resume","custom","retry","options","quit"][i],["RESUME","PAINT & NUMBER","FORFEIT" if g.mode==3 else "RESTART HEAT","OPTIONS","FORFEIT & LEAVE" if g.mode==3 else "LEAVE HEAT"][i],center-210,208+i*92,420,72,GOLD if i==0 else TEAL if i==1 else SLATE,36)
 
 func confirm():
 	bg()
@@ -533,7 +565,7 @@ func result():
 	bg()
 	var h=g.heat
 	var is_cup=g.mode==1
-	var title=("CIRCUIT CHAMP!" if g.champ else "CIRCUIT COMPLETE") if g.tour_done else ("GHOST RUN" if h.solo else PLACE[h.rank-1]+" AT "+h.road.spec.town)
+	var title=("CIRCUIT CHAMP!" if g.champ else "CIRCUIT COMPLETE") if g.tour_done else ("GHOST RUN" if h.solo else ("GRUDGE SETTLED" if h.rank==1 else "GRUDGE LOST") if g.mode==3 else PLACE[h.rank-1]+" AT "+h.road.spec.town)
 	header(title,"+$%d   /   RACE PURSE"%(h.coins+(500 if g.champ else 0)),true)
 	var pic=354
 	var x=m+8
@@ -555,22 +587,31 @@ func result():
 		for i in h.results.size():
 			var entry=g.standings[i] if is_cup else h.results[i]
 			var a=entry.car if is_cup else entry.model
-			var you=a.id==h.player.model.id
+			var you=a.racer=="you"
 			var y=184+i*62
 			box(right,y,room,55,SLATE if you else DARK)
 			box(right,y,7,55,Color(a.paint))
 			label(str(i+1),right+35,y+28,33,GOLD if you else PAPER,Big,1)
-			label("#"+a.number+"   "+a.name+("   /   YOU" if you else ""),right+72,y+28,30,GOLD if you else WHITE,Big,0,room-282)
+			label(a.driver+"   /   #"+a.number+" "+a.name,right+72,y+28,30,GOLD if you else WHITE,Big,0,room-282)
 			var string=("P%d     /     %d"%[entry.place+1,entry.points]) if is_cup else ("%d     /     "%entry.hits+time_text(entry.finish))
 			label(string,right+room-17,y+28,26,PAPER,Head,2)
-		if g.bounty:
+		if g.verdict!="":
+			label(g.verdict,right,340,40,GOLD if h.rank==1 else RED,Big,0,room)
+			var rival=shop.person(g.duel.who)
+			image_rect(rival.face,right,372,122,122)
+			label('"%s"'%(rival.lose if h.rank==1 else rival.win),right+146,430,34,PAPER,Pen,0,room-150)
+		elif g.bounty:
 			label("BOUNTY WON    /    "+h.road.spec.bounty+"    +$200",right,515,22,GOLD,Head,0,room)
-		elif not is_cup:label("Unfinished cars ranked by distance at the flag.",right,515,20,FADE)
+		elif not is_cup:
+			var other=h.results[0].model if not h.results[0].model.racer=="you" else h.results[1].model
+			var who=shop.person(other.racer)
+			label("%s:  %s"%[who.short,who.win if h.rank>1 else who.lose],right,517,27,PAPER,Pen,0,room)
 	label("TIME   "+time_text(h.time)+"       BEST LAP   "+time_text(h.best)+"       HITS   %d       JUMPS   %d"%[h.player.hits,h.player.jumps],m+7,561,27,WHITE,Head,0,u*0.73)
 	if g.record and not h.solo:label("NEW TRACK BEST!",w-m-5,561,27,GOLD,Head,2)
-	button("quit","RACE NIGHT",m,604,u*0.26,76,SLATE,33)
-	button("garage","PIT STOP",m+u*0.29,604,u*0.27,76,TEAL,33)
-	button("go","NEXT TOWN" if is_cup and not g.tour_done else "NEW TOUR" if is_cup else "RACE AGAIN",m+u*0.59,604,u*0.41,76,GOLD,42)
+	button("quit","RACE NIGHT",m,604,u*0.19,76,SLATE,31)
+	button("garage","PIT STOP",m+u*0.21,604,u*0.18,76,TEAL,31)
+	button("m_open","TOUCHLIST",m+u*0.41,604,u*0.22,76,LILAC,33,"%d IN THE MAILBOX"%p.mail.size() if not p.mail.is_empty() else "NEW ADS POSTED")
+	button("go","NEXT TOWN" if is_cup and not g.tour_done else "NEW TOUR" if is_cup else "MOVE ON" if g.mode==3 else "RACE AGAIN",m+u*0.65,604,u*0.35,76,GOLD,42)
 
 func options():
 	bg()

@@ -107,6 +107,10 @@ print("Confirmed saved #83 and paint on Android")
       adb shell input tap 1240 525
       sleep 3
       adb shell input tap 275 503
+      sleep 3
+      # First launch asks for a driver before race night.
+      adb exec-out screencap -p > "$qa/drivers.png"
+      adb shell input tap 1220 642
       sleep 5
       adb exec-out screencap -p > "$qa/events.png"
       adb shell input tap 1220 642
