@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Armor = preload("res://game/armor.gd")
 const Road = preload("res://game/road.gd")
 const LAP_COUNT = 3
 const TIMESTEP = 1.0/60
@@ -13,6 +14,8 @@ var bombs = 0
 var drops = []
 var blast_wait = 0.0
 var blast_count = 0
+var rival_blasts=0
+var steel_dirty=false
 var blast_center = Vector2.ZERO
 var drop_rng = RandomNumberGenerator.new()
 var road
@@ -46,6 +49,7 @@ func _init(track: Dictionary, roster:Array, upgrades:Array, settings:Dictionary,
 	rng.seed = race_seed
 	# The player starts on row two with a guaranteed clear lane to the line.
 	var grid = [[-68,0],[-15,-27],[-15,27],[-109,-31],[-109,31]]
+	if roster.size()==2 and not solo:grid=[[-26,-22],[-26,22]]
 	for i in range(1 if solo else mini(grid.size(),roster.size())):
 		var model = roster[i]
 		var s = float(grid[i][0]) if not solo else -12.0
@@ -62,6 +66,8 @@ func _init(track: Dictionary, roster:Array, upgrades:Array, settings:Dictionary,
 			"launch":clampf(1.0+mods.get("launch",0.0),0.55,1.6),"burst":clampf(0.70+mods.get("nitro",0.0),0.45,1.15),
 			"land":maxf(0.08,0.36+mods.get("land",0.0)),"wade":clampf(mods.get("mud",0.0),0.0,1.0),
 			"contact":mods.get("hit",1.0),"slip":mods.get("drift",1.0),
+			"plate":model.get("plate",{}),"wear":mods.get("wear",1.0),"recover":mods.get("recover",1.0),
+			"payload":0,"fuse":0.0,"reload":0.0,"grace":0.0,"blasted":0,"blocked":0.0,
 			"s":s,"lane":side, "lap":0, "finish":-1.0, "boost":1.0,"nitro":0.0,
 			"air":0.0, "hang":0.0, "z":0.0, "skid":0.0, "turn":0.0, "slide":0.0,
 			"cross_hits":0,"landings":0,"shots":0,"mud":false, "hit":0.0, "dents":0, "hits":0, "jumps":0, "bottles":0,
@@ -78,17 +84,20 @@ func _init(track: Dictionary, roster:Array, upgrades:Array, settings:Dictionary,
 	if not solo:
 		# Keep pickup randomness independent of AI lanes and throttle.
 		drop_rng.seed = race_seed ^ 92671
-		for i in 3:
-			drops.append({"pos":Vector2.ZERO,"wait":0.0,"life":0.0})
+		for i in 2:
+			drops.append({"pos":Vector2.ZERO,"wait":0.0,"life":0.0,"s":0.0,"lane":0.0})
 			place_drop(i)
 
 func place_drop(i):
 	var drop = drops[i]
-	# Each third of the lap gets a random spot away from ramps and nitro.
-	for attempt in 24:
-		var s = (i+drop_rng.randf_range(0.12,0.88))*road.length/3.0
-		var p = road.pos(s,drop_rng.randf_range(-23.0,23.0))
-		var clear = p.distance_to(player.p)>155
+	# Each half of the lap gets a random spot away from ramps and nitro.
+	for attempt in 64:
+		var s = (i+drop_rng.randf_range(0.12,0.88))*road.length/2.0
+		var lane=drop_rng.randf_range(-31.0,31.0)
+		var p=road.pos(s,lane)
+		var clear = not road.at_crossing(p,92)
+		for car in cars:
+			if car.p.distance_to(p)<115 or player.p.distance_to(p)<155:clear=false
 		for can in cans:
 			if can.pos.distance_to(p)<78:clear=false
 		for other in drops:
@@ -97,52 +106,104 @@ func place_drop(i):
 			if absf(road.loop_delta(s,jump*road.length))<105:clear=false
 		if clear:
 			drop.pos=p
+			drop.s=s
+			drop.lane=lane
 			drop.life=drop_rng.randf_range(8.0,14.0)
 			drop.wait=0.0
 			return
 	drop.wait=0.6
 
-func in_range(c):
-	return c.id!=PLAYER and c.finish<0 and c.safe<=0 and c.stun<=0 and player.p.distance_squared_to(c.p)<=BLAST_RADIUS*BLAST_RADIUS
+func in_range(c,source=null):
+	if source==null:source=player
+	return c.id!=source.id and c.finish<0 and c.safe<=0 and c.stun<=0 and c.grace<=0 and source.p.distance_squared_to(c.p)<=BLAST_RADIUS*BLAST_RADIUS
 
-func target_count():
+func target_count(source=null):
 	var targets=0
 	for c in cars:
-		if in_range(c):targets+=1
+		if in_range(c,source):targets+=1
 	return targets
+
+func collect_drop(drop):
+	# Only one driver gets the pickup. A full rack, a high jump or a
+	# finished car can't snatch it away from the next bumper.
+	var best=30.0*30.0
+	var taker=null
+	for c in cars:
+		if c.finish>=0 or c.z>=14 or c.stun>0:continue
+		if (bombs>=BOMB_LIMIT if c.id==PLAYER else c.payload>0):continue
+		var d=c.p.distance_squared_to(drop.pos)
+		if d<best:
+			best=d
+			taker=c
+	if taker==null:return
+	if taker.id==PLAYER:bombs+=1
+	else:taker.payload=1
+	drop.life=0
+	events.append(["bomb",drop.pos,taker.id==PLAYER,taker.id])
+
+func blast(source):
+	var count=0
+	var hit_player=false
+	for c in cars:
+		if not in_range(c,source):continue
+		var saved=Armor.block(c.plate)
+		c.stun=STUN_TIME*(1.0-saved)*c.recover
+		c.grace=c.stun+1.65
+		c.blasted+=1
+		c.blocked+=saved
+		c.dents+=ceili(3.0*(1.0-saved))
+		c.nitro=0.0
+		c.turn=0.0
+		c.stuck=0.0
+		c.fuse=0.0
+		c.v*=lerpf(0.32,1.0,saved)
+		if saved>0:
+			Armor.hit(c.plate,c.wear)
+			steel_dirty=true
+		if c.id==PLAYER:hit_player=true
+		count+=1
+	if count==0:return
+	blast_center=source.p
+	if source.id==PLAYER:
+		bombs-=1
+		blast_wait=BLAST_DELAY
+		blast_count+=count
+	else:
+		source.payload-=1
+		source.reload=BLAST_DELAY
+		rival_blasts+=1
+	events.append(["blast",blast_center,source.id==PLAYER,count,source.id,hit_player])
 
 func tick_bombs(detonate):
 	blast_wait=maxf(0.0,blast_wait-TIMESTEP)
+	for c in cars:
+		c.grace=maxf(0.0,c.grace-TIMESTEP)
+		c.reload=maxf(0.0,c.reload-TIMESTEP)
 	for i in drops.size():
-		var d = drops[i]
+		var d=drops[i]
 		if d.life<=0:
 			d.wait-=TIMESTEP
 			if d.wait<=0:place_drop(i)
 			continue
 		d.life-=TIMESTEP
-		if bombs<BOMB_LIMIT and player.z<14 and d.pos.distance_squared_to(player.p)<900:
-			bombs+=1
-			d.life=0
-			events.append(["bomb",d.pos,true])
-		if d.life<=0:d.wait=drop_rng.randf_range(2.6,5.4)
-	if not detonate or blast_wait>0.0 or player.finish>=0:return
-	if bombs<=0 or target_count()==0:
-		events.append(["miss",player.p,true,"NO BOMBS" if bombs<=0 else "NO RIVALS IN RANGE"])
-		return
-	bombs-=1
-	blast_wait=BLAST_DELAY
-	blast_center=player.p
-	var count=0
+		collect_drop(d)
+		if d.life<=0:d.wait=drop_rng.randf_range(6.5,10.0)
+	if detonate and blast_wait<=0 and player.finish<0 and player.stun<=0:
+		if bombs<=0 or target_count()==0:
+			events.append(["miss",player.p,true,"NO BOMBS" if bombs<=0 else "NO RIVALS IN RANGE"])
+		else:blast(player)
+	# Wind-up gives the player time to outrun the ring or interrupt with a blast.
+	# An AI can only spend a pickup, and any other racer is a valid target.
 	for c in cars:
-		if not in_range(c):continue
-		c.stun=STUN_TIME
-		c.nitro=0.0
-		c.turn=0.0
-		c.stuck=0.0
-		c.v*=0.32
-		count+=1
-	blast_count+=count
-	events.append(["blast",blast_center,true,count])
+		if c.id==PLAYER or c.finish>=0 or c.payload==0 or c.stun>0 or c.reload>0 or time<2.0:continue
+		if c.fuse>0:
+			c.fuse=maxf(0.0,c.fuse-TIMESTEP)
+			if c.fuse<=0:
+				if target_count(c)>0:blast(c)
+				else:c.reload=0.7
+		elif target_count(c)>0:
+			c.fuse=[1.2,0.88,0.65][difficulty]
+			events.append(["fuse",c.p,in_range(player,c),c.id])
 
 func reward(c,amount):
 	c.boost = minf(c.boost+amount,3.0)
@@ -166,16 +227,24 @@ func ai(c):
 				else:
 					c.choice = -27.0 if rival.lane>0 else 27.0
 	var lane = clampf(c.choice+curve*21.0,-31,31)
+	if c.id!=PLAYER and c.payload==0 and difficulty>0:
+		for d in drops:
+			if d.life<=0:continue
+			var gap=road.loop_delta(c.s,d.s)
+			if gap>0 and gap<180 and absf(curve)<0.70:
+				lane=d.lane
+				break
 	var target = road.pos(c.s+47+c.v.length()*0.096,lane)
 	var diff = wrapf((target-c.p).angle()-c.rot,-PI,PI)
 	var steer = clampf(diff*2.0,-1,1)
-	var pace = [0.785,0.936,1.025][difficulty]*c.pace
+	var pace = [0.80,0.977,1.04][difficulty]*c.pace
+	if c.model.get("home","")==road.spec.id:pace*=1.012
 	# The pack's catch-up is limited and goes away on the last straight.
 	if absf(player.s - c.s)>95 and c.s < road.length*laps-300:
 		pace *= clampf(1+(player.s-c.s)*0.00028,0.93,1.075)
 	var speed_factor = pace * clampf(1.05-absf(curve)*[0.24,0.201,0.15][difficulty],0.64,1.0)
 	var fire = c.attack<0 and absf(curve)<[0.35,0.46,0.52][difficulty] and c.boost>=1 and c.v.length()>132
-	if fire: c.attack = rng.randf_range(4.6,8.0)*[1.25,0.82,0.45][difficulty]
+	if fire: c.attack = rng.randf_range(4.6,8.0)*[1.25,0.69,0.45][difficulty]
 	return [steer,false,fire,speed_factor]
 
 func recover(c):
@@ -330,13 +399,14 @@ func contact(a,b):
 		b.rot += f2.normalized().cross(n)*0.18*(1-wa)
 		for c in [a,b]:
 			c.dents += 1
-			if road.spec.id=="peanut" and c.p.distance_to(Vector2(640,350))<88:c.cross_hits+=1
+			if road.at_crossing(c.p,88):c.cross_hits+=1
 			c.hits += 1
 			reward(c,(0.67 if close>87 else 0.43)*c.contact)
 		events.append(["slam",(a.p+b.p)*0.5,a.id==0 or b.id==0,close,b.id])
 
 func tick(control:Array,detonate:=false):
 	events.clear()
+	steel_dirty=false
 	if complete: return
 	ticks += 1
 	time = ticks*TIMESTEP

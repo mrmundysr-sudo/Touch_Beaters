@@ -15,6 +15,7 @@ var garage
 var dealer
 var duel = {}
 var verdict = ""
+var won_stake=false
 var profile
 var heat
 var ghost = []
@@ -164,7 +165,11 @@ func track():
 	return garage.tracks[profile.track]
 
 func field_ids():
-	if mode==Duel:return [duel.who]
+	if mode==Duel:
+		if not duel.get("pack",false):return [duel.who]
+		var field_ids_=garage.pick_field(int(duel.track),profile.starts)
+		if not field_ids_.has(duel.who):field_ids_[3]=duel.who
+		return field_ids_
 	if mode==Cup:
 		return profile.cup.field if profile.cup.has("field") else garage.pick_field(0,profile.starts)
 	return garage.pick_field(profile.track,profile.starts)
@@ -175,15 +180,17 @@ func lineup():
 	return entries
 
 func start_duel(m):
-	duel = m.duplicate()
-	dealer.market.open_duel(m)
+	if not dealer.market.open_duel(m):
+		show_message("THAT DEAL IS OFF")
+		return
+	duel=m.duplicate()
 	mode = Duel
 	profile.help_seen=true
 	start_heat()
 
 func start_heat(retry=false):
 	if mode==Cup and profile.cup.is_empty():
-		profile.cup={"next":0,"driver":profile.driver,"custom":profile.custom,"points":{},"wins":{},"field":garage.pick_field(0,profile.starts)}
+		profile.cup={"length":garage.tracks.size(),"next":0,"driver":profile.driver,"custom":profile.custom,"points":{},"wins":{},"field":garage.pick_field(0,profile.starts)}
 		garage.save()
 	if mode==Cup:
 		profile.driver = int(profile.cup.driver)
@@ -242,17 +249,22 @@ func tally():
 			if a.points!=b.points:return a.points>b.points
 			if a.wins!=b.wins:return a.wins>b.wins
 			return a.place<b.place)
-		tour_done = tour.next>=garage.tracks.size()
+		tour_done = tour.next>=garage.tour_length()
 		if tour_done:
 			champ = standings[0].car.racer==driver.racer
 			if champ:
 				profile.trophies+=1
 				profile.cash+=500
 			profile.cup={}
-	if mode==Duel:verdict=dealer.market.close_duel(heat.rank==1)
 	if mode!=Solo:
+		# Apply wear to the actual race car before it can change hands.
+		dealer.market.wear()
+		var order_ids=heat.results.map(func(c):return c.model.racer)
+		if mode==Duel:
+			won_stake=order_ids.find("you")<order_ids.find(duel.who)
+			verdict=dealer.market.close_duel(won_stake)
 		if garage.perk("bomb"):profile.bombs=mini(garage.BOMB_LIMIT,profile.bombs+1)
-		dealer.market.tick(heat.results.map(func(c):return c.model.racer))
+		dealer.market.tick(order_ids,garage.tracks.find(t))
 	garage.save()
 	set_state("finish")
 	sound.play("finish",-8.0,1.2 if heat.rank==1 else 0.86)
@@ -263,15 +275,26 @@ func race_effects():
 		if e[0] in ["slam","land","wall","can"]:field.burst(e[1],e[0])
 		if e[0]=="bomb":
 			field.burst(e[1],"bomb")
+			if not e[2]:continue
 			show_message("BOMB PICKUP   +1",0.85)
 			sound.play("pickup",-7.0,0.78)
 			buzz(16)
+		elif e[0]=="fuse":
+			if e[2]:
+				sound.play("beep",-7.0,0.72)
+				buzz(14)
 		elif e[0]=="blast":
 			field.burst(e[1],"blast")
-			sound.play("blast",-4.0)
-			buzz(68)
-			shock=0.15
-			show_message("STALLED   ×%d"%e[3],1.0)
+			sound.play("blast",-4.0 if e[2] or e[5] else -15.0)
+			if e[2] or e[5]:
+				buzz(68)
+				shock=0.15
+			if e[2]:show_message("STALLED   ×%d"%e[3],1.0)
+			elif e[5]:
+				var who=heat.cars[e[4]].model.driver
+				var plate=heat.player.plate
+				var text="GOT YOU" if not plate.kind else "STEEL %d%%"%plate.hp if plate.hp>0 else "STEEL GONE!"
+				show_message(who+"  /  "+text,1.45)
 		elif e[0]=="miss":
 			show_message(e[3],0.8)
 		elif e[0]=="rescue":
@@ -314,7 +337,7 @@ func race_tick(dt):
 			fire=false
 		var was = ceili(countdown)
 		countdown=maxf(0,countdown-dt)
-		if heat.road.spec.id=="copper" and countdown>=2.0: field.queue_redraw()
+		if heat.road.spec.get("night",false) and countdown>=2.0: field.queue_redraw()
 		if ceili(countdown)<was:
 			sound.play("start" if countdown<=0 else "beep")
 			if countdown<=0 and hole_shot:
@@ -326,7 +349,7 @@ func race_tick(dt):
 	var drift = held("drift")
 	heat.tick([steer,drift,fire,1.0],detonate)
 	detonate=false
-	if not heat.solo and heat.bombs!=profile.bombs:
+	if not heat.solo and (heat.bombs!=profile.bombs or heat.steel_dirty):
 		profile.bombs=heat.bombs
 		garage.save()
 	fire = false
@@ -490,6 +513,14 @@ func action(key):
 		else:show_message("EARN CASH IN ANY RACE",1.25)
 		return
 	match key:
+		"stripe":
+			garage.draft.stripe=(int(garage.draft.stripe)+1)%4
+			garage.refresh()
+		"accent":
+			var colors=["fff1ce","091821","ffca34","ff472d","4de2d1","ef56be","a785fa"]
+			garage.draft.accent=colors[(colors.find(garage.draft.accent)+1)%colors.size()]
+			if not garage.draft.stripe:garage.draft.stripe=1
+			garage.refresh()
 		"number_up","number_down":
 			var code=garage.draft.number
 			var n=posmod(int(code)+(1 if key=="number_up" else -1),1000)
@@ -600,7 +631,7 @@ func forfeit():
 
 func back():
 	match state:
-		"touchlist","listing","workbench","cast":dealer.back()
+		"touchlist","listing","workbench","cast","weld","watchlist","rivals":dealer.back()
 		"race":set_state("pause")
 		"pause":set_state("race")
 		"custom":set_state("pause" if editing_heat else "garage")

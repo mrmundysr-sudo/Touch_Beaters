@@ -90,12 +90,13 @@ func vehicle(c):
 	draw_body(c.model,Vector2.ZERO,1.045,Color("190f16b7"))
 	draw_set_transform(p-car_y,c.rot+PI/2,Vector2.ONE*size)
 	draw_body(c.model,Vector2.ZERO)
+	draw_plates(c.model,Vector2.ZERO,1.0,c.plate)
 	# Keep the bright edge readable even when a mip level averages it into the paint.
 	if c.model.trim.size()>=2:
 		draw_polyline(c.model.trim,Color("041419c0"),2.05,true)
 		draw_polyline(c.model.trim,Color("fff6dbed"),1.08,true)
 	var lift = 0.0
-	if heat.road.spec.id=="copper":
+	if heat.road.spec.get("night",false):
 		lift = smoothstep(0.25,0.66,3.0-g.countdown)
 		headlights(c.model,Vector2.ZERO,1.0,lift,58.0)
 	if lift==0.0 and c.model.get("lamps",{}).get("type","")=="popup":
@@ -117,6 +118,14 @@ func vehicle(c):
 			draw_circle(star,7.1,INK)
 			lightning(star,0.49,GOLD if i==0 else LILAC)
 		draw_arc(p-car_y,28.0,-PI/2,-PI/2+TAU*c.stun/heat.STUN_TIME,36,Color("c689ff"),3.2,true)
+	if c.payload>0:
+		var spot=p-car_y-Vector2(0,body.y*0.5+13)
+		draw_circle(spot,12.5,RED if c.fuse>0 else VIOLET)
+		image_rect(Bomb,spot.x-11,spot.y-12,23,23)
+	if not own and g.mode==g.Duel and g.duel.get("pack",false) and c.model.racer==g.duel.who and g.countdown<=0:
+		var rival=p-car_y+Vector2(0,body.y/2+14)
+		slab(rival.x-31,rival.y-10,62,20,INK,3)
+		label(c.model.driver,rival.x,rival.y,16,LILAC,Head,1,57)
 	if own:
 		var tag = p-car_y-Vector2(0,maxf(44.0,body.y*size*0.5+18))
 		slab(tag.x-21,tag.y-11,42,20,INK,3)
@@ -151,6 +160,12 @@ func _draw():
 		draw_circle(p,17,VIOLET)
 		draw_arc(p,17,0,TAU,28,LILAC,2,true)
 		image_rect(Bomb,p.x-16,p.y-18,34,34)
+	for c in heat.cars:
+		if c.fuse>0 and c.finish<0:
+			var radius=heat.BLAST_RADIUS
+			draw_circle(c.p,radius,Color(RED,0.07+0.045*sin(clock*24)))
+			draw_arc(c.p,radius,0,TAU,56,Color(RED,0.78),3,true)
+			draw_arc(c.p,radius-5,-PI/2,-PI/2+TAU*minf(c.fuse,1.0),56,GOLD,3,true)
 	if halo>0:
 		var k=halo/0.46
 		var center=heat.blast_center

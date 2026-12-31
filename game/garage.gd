@@ -1,4 +1,5 @@
 extends RefCounted
+const Armor = preload("res://game/armor.gd")
 const PAINTS = ["24dcd0","ff652d","eebe2a","b9ec48","ee478b","9b82ff","479afe","eee5cf","585c65"]
 const SaveFile = "user://profile.json"
 const BOMB_LIMIT = preload("res://game/heat.gd").BOMB_LIMIT
@@ -8,7 +9,7 @@ const DEFAULTS = {
 	"music":true,"audio":true,"buzz":true,"assist":true,"difficulty":1,"zoom":false,
 	"best":{},"trophies":0,"starts":0,"wins":0,"hits":0,"cup":{},"help_seen":false,
 	"hero":"","owned":["boat","mule","suit","jar","wedge"],"rides":{},"shelf":[],"rivals":{},
-	"market":{},"mail":[],"news":[],"duel":{},"deals":0,"flips":0,"duels":0,"serial":0
+	"watch":[],"records":{},"market":{},"mail":[],"news":[],"duel":{},"deals":0,"flips":0,"duels":0,"serial":0
 }
 const STARTERS = ["boat","mule","suit","jar","wedge"]
 const SHELF_LIMIT = 24
@@ -91,6 +92,9 @@ func save():
 # Older saves keep every car they had. Anything a newer catalog doesn't know is dropped.
 func repair_save():
 	for k in ["deals","flips","duels","serial"]:profile[k]=int(profile[k])
+	for id in profile.records:
+		var record=profile.records[id]
+		profile.records[id]=[int(record[0]),int(record[1])]
 	profile.owned = profile.owned.filter(func(id):return index_of(id)>=0)
 	if profile.owned.is_empty():profile.owned=STARTERS.duplicate()
 	profile.shelf = profile.shelf.filter(func(a):return parts.has(a.id))
@@ -106,6 +110,8 @@ func repair_save():
 		profile.duel={}
 	if not owns(profile.driver):profile.driver=index_of(profile.owned[0])
 	var cup = profile.cup
+	# Finish an existing five-stop championship under its original rules.
+	if not cup.is_empty():cup.length=clampi(int(cup.get("length",5)),1,tracks.size())
 	if not cup.is_empty() and not cup.has("field"):
 		# Standings used to be stored by chassis. Hand each row to a named rival.
 		cup.field=pick_field(0,profile.starts)
@@ -119,6 +125,9 @@ func repair_save():
 					fresh[cup.field[n]]=int(cup[table][id])
 					n+=1
 			cup[table]=fresh
+
+func tour_length():
+	return int(profile.cup.get("length",tracks.size()))
 
 func index_of(id):
 	for i in cars.size():
@@ -154,6 +163,39 @@ func ride(id):
 	if not profile.rides.has(id):profile.rides[id]={"faults":[],"parts":{}}
 	return profile.rides[id]
 
+func plates(id):
+	var r=ride(id)
+	if not r.has("plate"):r.plate=Armor.fresh(0)
+	return r.plate
+
+func steel_price(kind):
+	return Armor.price(kind,perk("weld",1.0))
+
+func patch_price():
+	return Armor.patch_cost(plates(base().id),perk("weld",1.0)*perk("repair",1.0))
+
+func weld(kind:int,patch:=false):
+	if kind<0 or kind>=Armor.KITS.size():return false
+	var r=ride(base().id)
+	var old=plates(base().id)
+	var cost=steel_price(kind)
+	var next=Armor.fresh(kind)
+	if patch:
+		if kind!=old.kind or not Armor.patchable(old):return false
+		cost=patch_price()
+		next.patches=int(old.patches)+1
+		next.hp=Armor.ceiling(next)
+	elif kind==old.kind and (kind==0 or old.hp==100):return false
+	if cost>profile.cash:return false
+	profile.cash-=cost
+	r.plate=next
+	save()
+	if save_failed:
+		profile.cash+=cost
+		r.plate=old
+		return false
+	return true
+
 func tune_of(id):
 	return profile.tunes.get(id,[0,0,0])
 
@@ -163,6 +205,9 @@ func part_power(a):
 # Everything bolted to a chassis, minus everything wrong with it.
 func total(r):
 	var out = {"speed":0.0,"grip":0.0,"mass":0.0,"launch":0.0,"nitro":0.0,"land":0.0,"mud":0.0}
+	var kit=Armor.kit(r.get("plate",{}))
+	out.speed-=kit.drag
+	out.mass+=kit.weight/1000.0
 	for slot in r.parts:
 		var a = r.parts[slot]
 		for k in parts[a.id].fx:out[k]+=parts[a.id].fx[k]*part_power(a)
@@ -172,7 +217,9 @@ func total(r):
 
 func mods():
 	var out = total(ride(base().id))
-	for k in ["grip","mass","nitro","land","mud"]:out[k]+=perk(k)
+	for k in ["grip","mass","nitro","land","mud","launch"]:out[k]+=perk(k)
+	out.wear=perk("wear",1.0)
+	out.recover=perk("recover",1.0)
 	out.hit=perk("hit",1.0)
 	out.drift=perk("drift",1.0)
 	return out
@@ -197,6 +244,7 @@ func car_value(id,r=null,levels=null):
 	if r==null:r=ride(id)
 	if levels==null:levels=tune_of(id)
 	var n = float(c.price)
+	if r.has("plate"):n+=Armor.kit(r.plate).cash*r.plate.hp*0.005
 	for k in levels:n+=int(k)*55
 	for slot in r.parts:n+=part_value(r.parts[slot])*0.75
 	for f in r.faults:n-=fix_cost(id,f,false)*1.05
@@ -257,7 +305,10 @@ func can_part_with(id):
 func rival(id):
 	if not profile.rivals.has(id):
 		profile.rivals[id]={"car":person(id).car,"power":0,"cash":260,"mood":0,"shelf":[]}
-	return profile.rivals[id]
+	var r=profile.rivals[id]
+	if not r.has("plate"):r.plate=Armor.fresh(0)
+	if r.has("build"):r.build.plate=r.plate
+	return r
 
 # Two hometown racers show up at every stop. The rest of the grid travels.
 func pick_field(at,turn):
@@ -294,11 +345,25 @@ func rival_entry(id):
 		c.driver=who.short
 		rival_cars[id]=c
 	var n = float(r.power)
-	c.mods={"speed":n*2.3,"grip":n*0.16,"mass":n*0.012,"launch":n*0.03}
+	var steel=Armor.kit(r.plate)
+	c.plate=r.plate
+	c.mods={"speed":n*2.3-steel.drag,"grip":n*0.16,"mass":n*0.012+steel.weight/1000.0,"launch":n*0.03}
+	for k in ["land","nitro","mud","hit","drift","grip","mass","launch","wear","recover"]:
+		if who.perk.has(k):c.mods[k]=c.mods.get(k,0.0)+who.perk[k]
+	# If a driver took one of your cars, the installed parts and tune come too.
+	if r.has("build"):
+		var extra=total(r.build)
+		extra.speed+=steel.drag+r.levels[0]*5.0
+		extra.grip+=r.levels[1]*0.85
+		extra.mass+=r.levels[2]*0.06-steel.weight/1000.0
+		for key in extra:c.mods[key]=c.mods.get(key,0.0)+extra[key]
+	c.home=who.town
 	return c
 
 func player_entry():
-	var c = active()
+	var c = active() if profile.custom else base().duplicate()
+	# Race state belongs to this heat, never to a reusable stock sprite.
+	c.plate=plates(c.id)
 	c.mods=mods()
 	c.racer="you"
 	c.driver="YOU"
@@ -384,7 +449,7 @@ func set_number(code):
 
 func edit(from_stock:=false):
 	var id = base().id
-	draft={"name":base().name,"paint":base().paint,"number":base().number,"cutout":false,"file":"","sample":base().paint}
+	draft={"name":base().name,"paint":base().paint,"number":base().number,"cutout":false,"file":"","sample":base().paint,"stripe":0,"accent":"fff1ce"}
 	if not from_stock:draft.merge(profile.garage.get(id,{}),true)
 	cutout_cache=null
 	photo = null
@@ -444,6 +509,8 @@ static func body_size(car) -> Vector2:
 func refresh():
 	custom_car = base().duplicate()
 	custom_car.name = draft.name
+	custom_car.stripe=int(draft.stripe)
+	custom_car.accent=draft.accent
 	custom_car.paint = draft.paint
 	custom_car.tag = "OWNER BUILT  /  "+base().tag
 	custom_car.ad = "Built in your own garage.\nAny dents from here are yours."

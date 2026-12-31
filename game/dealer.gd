@@ -1,7 +1,7 @@
 extends RefCounted
 # Taps on the Touchlist, trade table, workbench and driver screens.
 
-const TABS = ["cars","parts","sell","trade","mail"]
+const TABS = ["cars","parts","sell","trade","mail","challenge"]
 var g
 var market
 var shop
@@ -21,6 +21,17 @@ var who = ""
 var mine = -1
 var theirs = 0
 var cash = 0
+var steel = 1
+var stake_kind = 0
+var stake = 50
+var circuit = 0
+var offer = {}
+var side_bet=false
+var pending_mail = ""
+var rival_page = 0
+var watch_page = 0
+var pick_part = 0
+var ask_part = 0
 
 func _init(game,race_seed=0):
 	g = game
@@ -72,7 +83,12 @@ func set_tab(name):
 	pick = 0
 	page = 0
 	say = ""
-	if tab=="trade" and (who=="" or who==g.profile.hero):greet(rivals()[0].id)
+	if tab in ["trade","challenge"]:
+		if who=="" or who==g.profile.hero:greet(rivals()[0].id)
+		if tab=="challenge":
+			prepare(who)
+			side_bet=false
+	pending_mail=""
 
 func bench_list():
 	return g.profile.shelf.filter(func(a):return shop.parts[a.id].slot==shop.SLOTS[slot])
@@ -97,6 +113,43 @@ func act(key):
 			set_tab("mail")
 			open("touchlist")
 		"tab":set_tab(TABS[n])
+		"call":
+			var on_grid=g.state=="events"
+			if g.state!="touchlist":
+				open("touchlist")
+			set_tab("challenge")
+			prepare(shop.cast[n].id)
+			if on_grid:
+				circuit=shop.tracks.find(g.track())
+				side_bet=g.mode==g.Quick
+		"watchlist":
+			watch_page=0
+			open("watchlist")
+		"saves":
+			watch_page=posmod(watch_page+n,maxi(1,ceili(g.profile.watch.size()/5.0)))
+		"forget":
+			if n>=g.profile.watch.size():return
+			g.profile.watch.remove_at(n)
+			watch_page=mini(watch_page,maxi(0,ceili(g.profile.watch.size()/5.0)-1))
+			shop.save()
+		"view":
+			if n>=g.profile.watch.size():return
+			ad=market.watch_deal(g.profile.watch[n])
+			if ad!=null:
+				say=market.line(ad)
+				open("listing")
+			else:note("NO LISTING TONIGHT. TRY AFTER A RACE",false)
+		"weld":
+			steel=maxi(1,int(shop.plates(shop.base().id).kind))
+			open("weld")
+		"kit":steel=n
+		"patch","torch":
+			var kind=int(shop.plates(shop.base().id).kind) if word=="patch" else steel
+			if shop.weld(kind,word=="patch"):
+				steel=kind
+				g.sound.play("hit",-9.0,1.35)
+				note("GOOD FOR ANOTHER ROUND" if word=="patch" else "THAT'LL HOLD!" if kind else "BACK TO BARE METAL")
+			else:note("CHECK YOUR CASH AND THE PLATE CONDITION",false)
 		"bench":
 			bench_page=0
 			open("workbench")
@@ -105,12 +158,15 @@ func act(key):
 			if g.state=="cast":cast_act(word,n)
 			elif g.state=="workbench":bench_act(word,n)
 			elif g.state=="listing":listing_act(word,n)
+			elif g.state=="rivals" or (g.state=="touchlist" and tab=="challenge"):challenge_act(word,n)
 			elif g.state=="touchlist":list_act(word,n)
 	return true
 
 func cast_act(word,n):
 	if word=="face":
 		face=n
+	elif word=="towns":
+		face=posmod(int(face/10)+n,ceili(shop.cast.size()/10.0))*10
 	elif word=="hero":
 		var c = shop.cast[face]
 		if not g.profile.cup.is_empty() and g.profile.hero!="" and g.profile.hero!=c.id:
@@ -134,7 +190,10 @@ func cast_act(word,n):
 		if who==c.id:who=""
 		shop.save()
 		if after=="events":g.set_state("events")
-		else:back()
+		else:
+			back()
+			if after=="challenge":set_tab("challenge")
+		after=""
 		note("%s IS BEHIND THE WHEEL"%c.short)
 
 func bench_act(word,n):
@@ -159,6 +218,10 @@ func bench_act(word,n):
 func listing_act(word,n):
 	if ad==null:return
 	match word:
+		"watch":
+			market.watch(ad)
+			watch_page=mini(watch_page,maxi(0,ceili(g.profile.watch.size()/5.0)-1))
+			note("WATCHING THIS MODEL FOR NEW DEALS" if market.watched(ad) else "REMOVED FROM WATCH LIST")
 		"inspect":
 			var before = ad.hidden.size()
 			if market.inspect(ad):
@@ -266,8 +329,82 @@ func list_act(word,n):
 			if m.kind=="duel":
 				var why = market.duel_reason(m)
 				if why!="":note(why,false,2.0)
+				elif pending_mail!=m.uid:
+					pending_mail=m.uid
+					note("LEAVING THE HEAT FORFEITS YOUR "+("CAR" if m.pink else "BET")+". TAP AGAIN TO RACE",false,3.0)
 				else:g.start_duel(m)
 			else:
 				var why = market.accept(m)
 				if why=="":note("DEAL!  %s"%shop.person(m.who).short)
 				else:note(why,false,2.0)
+
+# Outgoing grudge matches. An accepted offer is a preview until the second tap.
+func prepare(id):
+	greet(id)
+	offer={}
+	stake_kind=0
+	stake=mini(50,int(g.profile.cash))
+	circuit=shop.tracks.find_custom(func(t):return t.id==shop.person(id).town)
+	pick_part=0
+	ask_part=0
+	market.their_items(id)
+	say=shop.person(id).call
+
+func bet():
+	var m=market.challenge(who,circuit,stake_kind,stake,item(g.profile.shelf,pick_part),item(shop.rival(who).shelf,ask_part))
+	m.pack=side_bet
+	return m
+
+func challenge_act(word,n):
+	var list=rivals()
+	var r=shop.rival(who)
+	match word:
+		"drivers":
+			rival_page=int(list.find(shop.person(who))/10)
+			open("rivals")
+			return
+		"pages":
+			rival_page=posmod(rival_page+n,ceili(list.size()/10.0))
+			return
+		"opponent":
+			prepare(list[n].id)
+			back()
+			return
+		"who":
+			prepare(list[posmod(list.find(shop.person(who))+n,list.size())].id)
+			return
+		"ride":
+			if g.mode==g.Cup and not g.profile.cup.is_empty():
+				note("PICK A CAR OUTSIDE THE CIRCUIT",false)
+				return
+			var cars=shop.owned_cars()
+			shop.select_car(cars[posmod(cars.find(g.profile.driver)+n,cars.size())])
+			shop.save()
+		"pack":side_bet=not side_bet
+		"course":circuit=posmod(circuit+n,shop.tracks.size())
+		"bet":stake_kind=n
+		"amount":stake=clampi(stake+n,0,int(g.profile.cash))
+		"mybet":pick_part=posmod(pick_part+n,maxi(1,g.profile.shelf.size()))
+		"askbet":ask_part=posmod(ask_part+n,maxi(1,r.shelf.size()))
+		"send":
+			if g.profile.hero=="":
+				open_cast("challenge")
+				return
+			var m=bet()
+			var why=market.duel_reason(m)
+			if why!="":
+				note(why,false)
+				return
+			if not offer.is_empty() and offer==m:
+				g.start_duel(m)
+				return
+			var no=market.refusal(m)
+			mood=1 if no=="" else -1
+			offer=m if mood==1 else {}
+			say=shop.person(who).yes if mood==1 else shop.person(who).no+" "+no
+			g.sound.play("buy" if mood==1 else "thump",-7.0)
+			return
+		_:return
+	offer={}
+	mood=0
+	say=shop.person(who).call

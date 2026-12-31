@@ -29,6 +29,7 @@ func test_driving():
 	for car in app.garage.cars.size():
 		app.profile.driver=car
 		for circuit in app.garage.tracks:
+			app.profile.track=app.garage.tracks.find(circuit)
 			for difficulty in 3:
 				var sim=Heat.new(circuit,app.lineup(),[0,0,0],{"difficulty":difficulty,"assist":true},false,saved_seed+runs)
 				var steer=0.0
@@ -55,6 +56,8 @@ func test_driving():
 				totals[sim.rank-1]+=1
 				by_pace[difficulty][sim.rank-1]+=1
 				runs+=1
+
+	app.profile.track=0
 	print("Binary steering heats ",runs," placements ",totals," podiums ",podiums," hits ",total_hits," rescues ",rescues)
 	print("Finishes by pace  ",by_pace)
 
@@ -148,6 +151,8 @@ func test_liveries():
 		app.number_input.text=key
 		app.number_input.text_changed.emit(key)
 		app.garage.set_paint("f2c684")
+		app.action("stripe")
+		app.action("accent")
 		verify(app.garage.custom_car.number==key and app.garage.custom_car.paint=="f2c684","immediate paint and race number")
 		if i==0:
 			app.action("number_up")
@@ -167,6 +172,7 @@ func test_liveries():
 	app.back()
 	verify(app.garage.active().number=="999","cancel leaves saved number")
 	var loaded=Garage.new()
+	verify(loaded.car_at(0).stripe==1 and loaded.car_at(0).accent=="091821","stripe and trim persist")
 	verify(loaded.car_at(0).number=="07" and loaded.car_at(4).number=="999","garage restore")
 	app.action("pick2")
 	app.back()
@@ -177,7 +183,7 @@ func test_bombs():
 	for track in app.garage.tracks:
 		var sim=Heat.new(track,app.lineup(),[0,0,0],settings,false,123)
 		var alt=Heat.new(track,app.lineup(),[0,0,0],settings,false,369)
-		verify(sim.drops.size()==3 and sim.drops[0].pos!=alt.drops[0].pos,"randomized pickups")
+		verify(sim.drops.size()==2 and sim.drops[0].pos!=alt.drops[0].pos,"randomized pickups")
 		for d in sim.drops:
 			verify(d.life>0,"placed on road")
 			for can in sim.cans:verify(can.pos.distance_to(d.pos)>=78,"clear of nitro")
@@ -367,12 +373,12 @@ func test_market():
 
 func test_cast():
 	var g=app.garage
-	verify(g.cast.size()==10,"ten drivers")
+	verify(g.cast.size()==26,"26 drivers")
 	for t in g.tracks:
 		verify(g.cast.filter(func(c):return c.town==t.id).size()==2,"two drivers from "+t.town)
 	for c in g.cast:
 		verify(g.index_of(c.car)>=0 and c.face!=null and c.hits.size()==3,"driver card "+c.id)
-	for at in 5:
+	for at in g.tracks.size():
 		for turn in 9:
 			var ids=g.pick_field(at,turn)
 			var unique={}
@@ -398,6 +404,7 @@ func duel(m,win):
 func test_duels():
 	var g=app.garage
 	g.profile.cash=500
+	g.rival("ray").cash=260
 	var m={"uid":"q","who":"ray","kind":"duel","want":"","give":"","cash":0,"pink":false,"stake":100,"track":1,"life":3}
 	duel(m,true)
 	verify(app.state=="finish" and app.heat.rank==1 and g.profile.cash>=600 and app.verdict!="","win a bet")
@@ -433,7 +440,7 @@ func test_old_save():
 	file.close()
 	var old=Garage.new()
 	verify(old.profile.cash==321 and old.owned_cars().size()==5 and old.tune()[0]==2,"0.1 garage survives")
-	verify(old.profile.cup.points.you==17 and old.profile.cup.points.size()==5 and old.profile.cup.field.size()==4,"tour in progress survives")
+	verify(old.tour_length()==5 and old.profile.cup.points.you==17 and old.profile.cup.points.size()==5 and old.profile.cup.field.size()==4,"tour in progress survives")
 	file=FileAccess.open("user://profile.json",FileAccess.WRITE)
 	file.store_string(keep)
 	file.close()
@@ -495,7 +502,160 @@ func test_flow():
 	verify(app.garage.ghost().size()>50 and app.record,"save ghost")
 	app.start_heat()
 	verify(app.ghost.size()>50,"load ghost")
-	print("Custom car, 5-round championship, standings, upgrades, ghost and multi-touch checked.")
+	print("Custom car, 13-round championship, standings, upgrades, ghost and multi-touch checked.")
+
+func test_weld_and_rival_bombs():
+	var g=Garage.new(false)
+	var p=g.profile
+	p.hero="kit"
+	p.cash=1200
+	var stock=Heat.new(g.tracks[5],[g.player_entry(),g.cars[1]],[0,0,0],p,false,552)
+	var cost=g.steel_price(3)
+	verify(cost==240 and g.weld(3) and p.cash==1200-cost,"welder discount and purchase")
+	verify(not g.weld(3) and not g.weld(-1) and not g.weld(4),"no charge for invalid kit or duplicate")
+	var plate=g.plates("boat")
+	var h=Heat.new(g.tracks[5],[g.player_entry(),g.rival_entry("sal")],[0,0,0],p,false,552)
+	verify(h.player.mass>stock.player.mass and h.player.speed<stock.player.speed,"weight and top speed tradeoff")
+	var rival=h.cars[1]
+	var drop=h.drops[0]
+	drop.pos=rival.p
+	h.time=2.5
+	h.tick_bombs(false)
+	verify(rival.payload==1 and rival.fuse>0 and h.bombs==2 and drop.life<=0,"rival claimed only its own charge and warned")
+	rival.fuse=0.01
+	h.player.v=Vector2(200,0)
+	h.tick_bombs(false)
+	verify(rival.payload==0 and rival.stun==0 and h.rival_blasts==1 and h.steel_dirty,"AI fires and spends charge")
+	verify(is_equal_approx(h.player.stun,0.36) and h.player.v.x>150 and plate.hp==82,"tugboat saves momentum and time")
+	h.player.stun=0
+	verify(not h.in_range(h.player,rival),"no chain stuns")
+	h.player.grace=0
+	h.player.v=Vector2(200,0)
+	rival.payload=1
+	rival.reload=0
+	rival.fuse=0.01
+	h.tick_bombs(false)
+	verify(plate.hp==64 and h.player.stun>0.36,"wear reduces defense")
+	verify(g.weld(3,true) and g.plates("boat").hp==85,"first patch")
+	g.plates("boat").hp=42
+	verify(g.weld(3,true) and g.plates("boat").hp==70,"second patch")
+	g.plates("boat").hp=25
+	verify(not g.weld(3,true),"no infinite repairs")
+	for i in 2:Garage.Armor.hit(g.plates("boat"),1.0)
+	g.save()
+	verify(Garage.new().plates("boat").hp==0 and Garage.Armor.block(g.plates("boat"))==0,"broken steel persists")
+	verify(g.weld(3) and g.plates("boat").hp==100,"replace worn steel")
+	g.select_car(1)
+	verify(g.plates("mule").kind==0,"armor stays on one car")
+	g.select_car(0)
+	verify(g.weld(0) and g.plates("boat").kind==0,"cut off for speed")
+	var car=h.cars[1]
+	car.stun=0
+	car.payload=1
+	car.reload=0
+	car.fuse=0.1
+	h.player.stun=0
+	h.tick_bombs(true)
+	verify(car.stun>0 and car.fuse==0 and car.payload==1,"interrupt an incoming blast")
+	print("Steel, weight, speed, wear, two patches, replacement, rival pickup, fuse and counterplay checked.")
+
+func test_callouts():
+	var g=Garage.new(false)
+	var p=g.profile
+	var mk=preload("res://game/market.gd").new(g,71)
+	p.hero="kit"
+	p.cash=3000
+	var r=g.rival("sal")
+	r.cash=260
+	var high=mk.challenge("sal",5,0,250,null,null)
+	verify(mk.refusal(high)!="" and not mk.open_duel(high) and p.cash==3000,"decline without debit")
+	var cash=mk.challenge("sal",5,0,50,null,null)
+	verify(mk.open_duel(cash) and p.cash==2950 and r.cash==260,"single wager held")
+	verify(not mk.open_duel(cash) and Garage.new().profile.cash==3000,"no duplicate and interrupted refund")
+	mk.close_duel(true)
+	verify(r.cash==210 and p.cash==3050 and mk.close_duel(true)=="","pay exactly once from rival")
+	var mine=mk.new_part("e8",91,91)
+	var theirs=mk.new_part("t1",63,63)
+	p.shelf.append(mine)
+	r.shelf.append(theirs)
+	var parts=mk.challenge("sal",5,1,100,mine,theirs)
+	verify(mk.open_duel(parts) and Garage.new().shelf_part(mine.uid)!=null,"parts untouched on interruption")
+	mk.close_duel(true)
+	verify(g.shelf_part(theirs.uid).cond==63 and g.shelf_part(mine.uid)!=null and not r.shelf.has(theirs),"exact prize part")
+	verify(not mk.open_duel(parts),"stale wager rejected")
+	r.shelf.append(mk.new_part("b1"))
+	parts=mk.challenge("sal",5,1,0,mine,r.shelf[0])
+	verify(mk.open_duel(parts),"revised part deal")
+	mk.close_duel(false)
+	verify(g.shelf_part(mine.uid)==null and mk.find(r.shelf,mine.uid).cond==91,"rival collects exact part")
+	var pink=mk.challenge("sal",5,2,0,null,null)
+	p.cup={"driver":0}
+	verify(not mk.open_duel(pink),"protect circuit car")
+	p.cup={}
+	verify(mk.post({"kind":"car","id":"boat"},0) and not mk.open_duel(pink),"protect posted car")
+	mk.pull(p.market.mine[0].uid)
+	g.weld(2)
+	g.buy(0)
+	g.install(theirs.uid)
+	verify(mk.open_duel(pink),"accept comparable pink slip")
+	mk.close_duel(false)
+	verify(not p.owned.has("boat") and r.car=="boat" and r.plate.kind==2 and r.levels[0]==1,"rival takes built car")
+	g.select_car(g.index_of("wedge"))
+	var back=mk.challenge("sal",5,2,0,null,null)
+	verify(mk.open_duel(back),"win it back offer")
+	mk.close_duel(true)
+	verify(p.owned.has("boat") and g.ride("boat").parts.tires.uid==theirs.uid and g.plates("boat").kind==2 and g.tune_of("boat")[0]==1,"whole chassis returns")
+	verify(mk.record("sal")==[3,2] and Garage.new().profile.records.sal==[3,2],"rival record persists")
+	p.owned=["wedge"]
+	verify(not mk.open_duel(mk.challenge("sal",5,2,0,null,null)),"protect last car")
+	var a=mk.ads("car")[0]
+	mk.watch(a)
+	verify(mk.watched(a) and Garage.new().profile.watch.has(mk.watch_key(a)),"watch persists")
+	mk.watch(a)
+	verify(not mk.watched(a),"unwatch")
+	for i in range(5,13):
+		mk.tick([],i)
+		var part=mk.LOCAL_PARTS[g.tracks[i].id]
+		verify(mk.ads("part").any(func(x):return x.id==part),"local specialty "+part)
+	print("Challenges, declines, exact stakes, refunds, valuable cars, watch list and all local parts checked.")
+
+func test_five_car_bet():
+	app.set_state("home")
+	app.profile.hero="kit"
+	app.profile.cash=700
+	app.profile.track=12
+	app.garage.rival("roux").cash=350
+	app.action("race")
+	app.action("quick")
+	app.action("m_call:25")
+	verify(app.dealer.circuit==12 and app.dealer.side_bet,"tap rival on grid")
+	app.action("m_send")
+	verify(app.state=="touchlist" and not app.dealer.offer.is_empty() and app.profile.cash==700,"review before payment")
+	app.action("m_amount:25")
+	verify(app.dealer.offer.is_empty(),"changing terms voids consent")
+	app.action("m_send")
+	app.action("m_send")
+	var h=app.heat
+	verify(app.state=="race" and h.cars.size()==5 and h.road.spec.id=="bayou" and app.profile.cash==625,"launch five-car challenge")
+	verify(app.field_ids().count("roux")==1,"target present exactly once")
+	var target=h.cars.filter(func(c):return c.model.racer=="roux")[0]
+	var rest=h.cars.filter(func(c):return c.id!=0 and c!=target)
+	h.results=[rest[0],app.heat.player,target,rest[1],rest[2]]
+	h.rank=2
+	h.best=12
+	h.coins=100
+	app.tally()
+	verify(app.won_stake and app.profile.cash==875 and app.profile.duel.is_empty(),"second in field still wins side bet")
+	app.set_state("events")
+	app.action("m_call:25")
+	app.action("m_pack")
+	app.action("m_send")
+	app.action("m_send")
+	verify(app.heat.cars.size()==2,"switch back to heads up")
+	app.action("pause")
+	app.action("quit")
+	verify(app.profile.cash==825 and app.dealer.market.record("roux")==[1,1],"forfeit and record")
+	print("Five-car side bet, confirmation, relative finishing order and rematch checked.")
 
 func run():
 	app=load("res://main.tscn").instantiate()
@@ -517,6 +677,9 @@ func run():
 	app.garage.select_car(2)
 	app.profile.help_seen=false
 	test_flow()
+	test_five_car_bet()
+	test_weld_and_rival_bombs()
+	test_callouts()
 	print("Failures ",failures)
 	app.queue_free()
 	await process_frame

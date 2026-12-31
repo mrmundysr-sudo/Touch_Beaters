@@ -63,3 +63,8 @@ func offset(p:Vector2,s:float) -> float:
 
 func loop_delta(s:float, goal:float) -> float:
 	return fposmod(goal-s+length*0.5,length)-length*0.5
+
+func at_crossing(p:Vector2, radius:float) -> bool:
+	for center in spec.get("crossings",[]):
+		if p.distance_squared_to(Vector2(center[0],center[1])) < radius*radius:return true
+	return false

@@ -110,3 +110,28 @@ func time_text(t):
 func readable_paint(car):
 	var color=Color(car.paint)
 	return color.lightened(0.55) if color.get_luminance()<0.26 else color
+
+# Side rails leave the race number, tail lights and headlights exposed.
+func draw_plates(car,at:Vector2,zoom:float,plate):
+	if not plate.get("kind",0):return
+	var kit=preload("res://game/armor.gd").kit(plate)
+	var steel=Color(kit.ink).lerp(Color("84452d"),(1.0-plate.hp/100.0)*0.84)
+	var size=car.race_size*zoom
+	var h=size.y*(0.39+0.065*plate.kind)
+	var thick=size.x*(0.10+0.024*plate.kind)
+	for side in [-1,1]:
+		var x=at.x+side*size.x*0.445-thick*0.5
+		var y=at.y-h*0.5
+		box(x-zoom,y-zoom,thick+zoom*2,h+zoom*2,INK)
+		box(x,y,thick,h,steel)
+		box(x,y,thick*0.25,h,steel.lightened(0.38))
+		for k in 3:
+			var yy=y+(0.25+0.23*k)*h
+			line(x,yy+zoom,x+thick,yy-zoom,INK,zoom*1.15)
+			if plate.kind==3:line(x,yy+zoom*2,x+thick,yy,RED,zoom)
+		if zoom>1.5:
+			for k in [0.08,0.92]:
+				var bolt=Vector2(x+thick/2,y+h*k)
+				draw_circle(bolt,zoom,INK)
+				draw_circle(bolt,zoom*0.6,PAPER)
+		if plate.hp<=30:line(x,y+h*0.29,x+thick,y+h*0.71,INK,zoom)

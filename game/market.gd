@@ -3,6 +3,8 @@ extends RefCounted
 # shop the same ads, trades and grudge matches. The clock is races finished.
 # Nothing here touches the network.
 
+const Armor = preload("res://game/armor.gd")
+const LOCAL_PARTS={"pier":"t6","oak":"g6","coaster":"s6","star":"b6","grade":"e7","bluff":"n6","steam":"s7","bayou":"e8"}
 const CAR_ADS = 6
 const PART_ADS = 12
 const AD_LIMIT = 6
@@ -38,7 +40,37 @@ func ad(uid):
 		if a.uid==uid:return a
 	return null
 
-func stock():
+func watch_key(a):
+	return a.kind+"."+a.id
+
+func watch(a):
+	var k=watch_key(a)
+	if k in p.watch:p.watch.erase(k)
+	else:p.watch.append(k)
+	shop.save()
+
+func watched(a):
+	return watch_key(a) in p.watch
+
+func watch_deal(key):
+	var best=null
+	for a in p.market.ads:
+		if watch_key(a)==key and (best==null or a.price<best.price):best=a
+	return best
+
+func stock(at=-1):
+	# A local specialty is guaranteed on return from that stop.
+	if at>=0 and LOCAL_PARTS.has(shop.tracks[at].id):
+		var local=LOCAL_PARTS[shop.tracks[at].id]
+		var parts=ads("part")
+		var already=parts.find_custom(func(a):return a.id==local)
+		if already>=0:
+			parts[already].town=at
+		else:
+			if parts.size()>=PART_ADS:
+				parts.sort_custom(func(a,b):return a.age>b.age)
+				p.market.ads.erase(parts.front())
+			p.market.ads.push_front(part_ad(local,at))
 	while ads("car").size()<CAR_ADS:p.market.ads.append(car_ad())
 	while ads("part").size()<PART_ADS:
 		var a = part_ad()
@@ -93,11 +125,11 @@ func car_ad(id=""):
 		"seller":rng.randi()%copy.sellers.size(),"town":rng.randi()%shop.tracks.size(),"line":rng.randi()%copy.car_lines.size(),
 		"flex":rng.randf_range(-0.10,0.09),"tries":0,"seen":false,"firm":false,"age":0,"life":rng.randi_range(2,6)}
 
-func part_ad():
-	var a = new_part()
+func part_ad(id="",at=-1):
+	var a = new_part(id)
 	var price = maxi(20,snappedi(int(shop.part_value(a)*rng.randf_range(0.76,1.30)),5))
 	return {"uid":a.uid,"kind":"part","id":a.id,"cond":a.cond,"price":price,"was":price,
-		"seller":rng.randi()%copy.sellers.size(),"town":rng.randi()%shop.tracks.size(),"line":rng.randi()%copy.part_lines.size(),
+		"seller":rng.randi()%copy.sellers.size(),"town":at if at>=0 else rng.randi()%shop.tracks.size(),"line":rng.randi()%copy.part_lines.size(),
 		"flex":rng.randf_range(-0.10,0.09),"tries":0,"seen":true,"firm":false,"age":0,"life":rng.randi_range(2,5)}
 
 func seller(a):
@@ -257,7 +289,10 @@ func power_cap():
 		best=maxi(best,shop.rating(id)-shop.rating(id,{"faults":[],"parts":{}},[0,0,0]))
 	return clampi(ceili(best/26.0)+1,1,8)
 
-func tick(places=[]):
+func tick(places=[],at=-1):
+	var prices={}
+	for a in p.market.ads:
+		if watched(a):prices[a.uid]=a.price
 	p.market.night=int(p.market.night)+1
 	for i in places.size():
 		if places[i]!="you":
@@ -270,12 +305,14 @@ func tick(places=[]):
 		# Stale ads drop their price, then vanish.
 		if a.age>=a.life:p.market.ads.erase(a)
 		elif a.age>=2 and not a.firm:a.price=maxi(20,snappedi(int(a.price*0.94),5))
-	stock()
+	stock(at)
+	for a in p.market.ads:
+		if watched(a) and a.price<prices.get(a.uid,INF):
+			news("WATCH   /   %s   $%d"%[item_name(a),a.price])
 	for m in p.mail.duplicate():
 		m.life-=1
 		if m.life<=0 or not valid(m):p.mail.erase(m)
 	if p.hero!="" and p.mail.size()<MAIL_LIMIT and rng.randf()<0.62:write_mail()
-	wear()
 	shop.save()
 
 func wear():
@@ -299,9 +336,20 @@ func sell_mine():
 
 func rivals_shop():
 	for who in shop.cast:
-		if who.id==p.hero or rng.randf()>0.20:continue
+		var r=shop.rival(who.id)
+		# Occasional cash from a day job keeps the backmarkers in the market.
+		if who.id==p.hero:continue
+		if r.cash<200:r.cash+=15
+		if r.power<1:continue
+		var level=clampi(1+int(r.power)/3,1,3)
+		var price=Armor.price(level,who.perk.get("weld",1.0))
+		if r.cash>=price+100 and (not r.plate.kind or r.plate.hp==0) and rng.randf()<0.28:
+			r.plate=Armor.fresh(level)
+			r.cash-=price
+	for who in shop.cast:
+		if who.id==p.hero or rng.randf()>0.105:continue
 		var r = shop.rival(who.id)
-		var picks = ads("part").filter(func(a):return a.price<=r.cash and a.price>=90)
+		var picks = ads("part").filter(func(a):return a.price<=r.cash-100 and a.price>=90)
 		if picks.is_empty():continue
 		var a = picks[0]
 		for b in picks:
@@ -328,7 +376,7 @@ func my_items():
 	var out = []
 	for a in p.shelf:out.append({"kind":"part","id":a.id,"uid":a.uid,"cond":a.cond})
 	for id in p.owned:
-		if shop.can_part_with(id):out.append({"kind":"car","id":id,"uid":id})
+		if shop.can_part_with(id) and not listed(id):out.append({"kind":"car","id":id,"uid":id})
 	return out
 
 func their_items(who):
@@ -341,7 +389,9 @@ func their_items(who):
 
 func rival_car_value(who):
 	var r = shop.rival(who)
-	return shop.cars[shop.index_of(r.car)].price+int(r.power)*45
+	if r.has("build"):return shop.car_value(r.car,r.build,r.levels)
+	var value=shop.cars[shop.index_of(r.car)].price
+	return value+roundi(Armor.kit(r.plate).cash*r.plate.hp*0.005)
 
 # How the deal looks from the other side of the hood. cash>0 means you pay.
 func feeling(who,mine,theirs,cash):
@@ -359,6 +409,8 @@ func feeling(who,mine,theirs,cash):
 
 func blocked(who,mine,theirs,cash):
 	if mine==null and theirs==null:return "PUT SOMETHING ON THE TABLE"
+	if mine!=null and find(my_items(),mine.uid)==null:return "THAT ITEM IS NO LONGER AVAILABLE"
+	if theirs!=null and find(their_items(who),theirs.uid)==null:return "THEIR OFFER EXPIRED"
 	if theirs!=null and theirs.kind=="car" and (mine==null or mine.kind!="car"):return "THEY NEED A CAR TO DRIVE HOME IN"
 	if theirs==null and cash>=0:return "WHAT DO YOU WANT FOR IT?"
 	if mine==null and cash<0:return "WHAT ARE YOU SELLING?"
@@ -392,7 +444,7 @@ func settle(who,mine,theirs,cash):
 				if a.uid==theirs.uid:
 					r.shelf.erase(a)
 					p.shelf.append(a)
-		else:shop.add_car(old,{"faults":[],"parts":{}})
+		else:claim_ride(r)
 	if mine!=null:
 		if mine.kind=="part":
 			var a = shop.shelf_part(mine.uid)
@@ -400,9 +452,7 @@ func settle(who,mine,theirs,cash):
 			r.shelf.push_front(a)
 			while r.shelf.size()>4:r.shelf.pop_back()
 		else:
-			r.car=mine.id
-			delist(mine.id)
-			shop.remove_car(mine.id)
+			give_ride(r,mine.id)
 			# Whatever they were driving goes straight onto Touchlist.
 			if theirs==null or theirs.kind!="car":
 				p.market.ads=p.market.ads.filter(func(a):return a.kind!="car" or a.id!=old)
@@ -419,13 +469,16 @@ func find(list,uid):
 func valid(m):
 	if m.who==p.hero:return false
 	if m.kind=="duel":
-		if not m.pink:return true
-		return p.owned.size()>1 and not p.owned.has(shop.rival(m.who).car)
+		var r=shop.rival(m.who)
+		if m.pink:return p.owned.size()>1 and not p.owned.has(r.car) and m.get("prize",r.car)==r.car
+		if m.get("parts",false):return shop.shelf_part(m.want)!=null and find(r.shelf,m.give)!=null
+		return m.stake>=0 and r.cash>=m.stake
 	if m.want!="" and find(my_items(),m.want)==null:return false
 	return m.give=="" or find(their_items(m.who),m.give)!=null
 
 func write_mail():
 	var pool = shop.cast.filter(func(c):return c.id!=p.hero and p.mail.filter(func(m):return m.who==c.id).is_empty())
+	if pool.is_empty():return
 	var c = any(pool)
 	var r = shop.rival(c.id)
 	var m = {"uid":shop.serial(),"who":c.id,"kind":"offer","want":"","give":"","cash":0,"pink":false,"stake":0,"track":0,"life":3}
@@ -437,7 +490,11 @@ func write_mail():
 		for i in shop.tracks.size():
 			if shop.tracks[i].id==c.town:m.track=i
 		m.pink=rng.randf()<0.25 and p.owned.size()>1 and not p.owned.has(r.car)
-		m.stake=0 if m.pink else [50,100,150,250][mini(3,rng.randi()%4)]
+		if m.pink:m.prize=r.car
+		else:
+			var bets=[50,100,150,250].filter(func(b):return b<=r.cash)
+			if bets.is_empty():return
+			m.stake=any(bets)
 	else:
 		# Nobody bothers writing unless they can make a respectable offer.
 		var fits = mine.filter(func(x):return value(x)*0.8<=r.cash)
@@ -465,44 +522,117 @@ func accept(m):
 
 # ---- grudge matches ----------------------------------------------------
 
+func record(who):
+	return p.records.get(who,[0,0])
+
+func challenge(who,track,kind,stake,my_part,their_part):
+	var r=shop.rival(who)
+	return {"kind":"duel","who":who,"track":track,"pink":kind==2,"parts":kind==1,
+		"stake":stake if kind==0 else 0,"want":my_part.uid if my_part!=null and kind==1 else "",
+		"give":their_part.uid if their_part!=null and kind==1 else "","car":shop.base().id,"prize":r.car,"sent":true}
+
 func duel_reason(m):
-	if not valid(m):return "THAT DEAL IS OFF"
-	if m.pink and not shop.can_part_with(shop.base().id):return "PICK A CAR YOU CAN LOSE"
+	if not p.duel.is_empty():return "FINISH YOUR RACE FIRST"
+	if m.kind!="duel" or m.stake<0 or ((m.pink or m.get("parts",false)) and m.stake!=0):return "INVALID STAKE"
+	if shop.person(m.who).is_empty() or p.hero==m.who:return "PICK ANOTHER RIVAL"
+	if m.track<0 or m.track>=shop.tracks.size():return "PICK A TRACK"
+	if m.get("car",shop.base().id)!=shop.base().id:return "YOUR RIDE CHANGED"
+	var r=shop.rival(m.who)
+	if m.get("prize",r.car)!=r.car:return "THEIR RIDE CHANGED"
+	if m.pink:
+		if not shop.can_part_with(shop.base().id):return "KEEP YOUR LAST CAR AND YOUR TOUR CAR"
+		if listed(shop.base().id):return "PULL YOUR AD FIRST"
+		if p.owned.has(r.car):return "YOU OWN THEIR MODEL. TRY ANOTHER RIVAL"
+	elif m.get("parts",false):
+		if m.want=="":return "PUT A SPARE PART ON YOUR SHELF FIRST"
+		if p.shelf.size()>=shop.SHELF_LIMIT:return "MAKE ROOM FOR THE PRIZE"
+	elif m.stake>r.cash:return "%s ONLY HAS $%d"%[shop.person(m.who).short,r.cash]
 	if p.cash<m.stake:return "NEED $%d TO COVER THE BET"%m.stake
+	if not valid(m):return "THAT DEAL IS OFF"
+	return ""
+
+# Same terms always get the same answer this night. Better stakes, matching
+# their favorite part and offering home turf change the decision.
+func refusal(m):
+	var c=shop.person(m.who)
+	var r=shop.rival(m.who)
+	var home=shop.tracks[int(m.track)].id==c.town
+	var history=record(m.who)
+	var nerve=1.02-(c.greed-1.0)+0.035*r.mood+(0.15 if home else 0.0)
+	nerve+=clampf((history[1]-history[0])*0.04,-0.12,0.12)
+	if m.pink:
+		if shop.car_value(m.car)*nerve<rival_car_value(m.who)*0.70:return "Bring a more valuable car or try my home track."
+	elif m.parts:
+		var a=shop.shelf_part(m.want)
+		var b=find(r.shelf,m.give)
+		var bonus=1.30 if shop.parts[a.id].slot==c.taste else 1.0
+		if shop.part_value(a)*bonus*nerve<shop.part_value(b)*0.81:return "Put up a better part or ask for less."
+	elif m.stake>maxf(25.0,r.cash*clampf(nerve-0.38,0.25,0.95)):
+		return "Try a smaller bet." if home else "Lower the bet or race me back home."
 	return ""
 
 func open_duel(m):
+	if duel_reason(m)!="":return false
+	if m.get("sent",false) and refusal(m)!="":return false
 	p.mail.erase(m)
 	p.cash-=int(m.stake)
 	p.duel=m.duplicate()
 	shop.save()
+	return true
+
+func claim_ride(r):
+	var ride=r.get("build",{"faults":[],"parts":{}})
+	ride.plate=r.plate
+	shop.add_car(r.car,ride,r.get("levels",[0,0,0]))
+	r.erase("build")
+	r.erase("levels")
+	r.plate=Armor.fresh(0)
+
+func give_ride(r,id):
+	r.car=id
+	r.plate=shop.plates(id)
+	r.build=shop.ride(id)
+	r.levels=shop.tune_of(id)
+	delist(id)
+	shop.remove_car(id)
 
 func close_duel(won):
-	var m = p.duel
+	var m=p.duel
 	p.duel={}
 	if m.is_empty():return ""
-	var c = shop.person(m.who)
-	var r = shop.rival(m.who)
-	var say = ""
-	if won:
-		p.duels+=1
-		if m.pink:
-			var prize = r.car
-			shop.add_car(prize,{"faults":[],"parts":{}})
-			# They limp home in whatever nobody else is using.
-			var spare = shop.cars.filter(func(x):return x.id!=prize and not p.owned.has(x.id))
+	var c=shop.person(m.who)
+	var r=shop.rival(m.who)
+	var history=record(m.who)
+	history[0 if won else 1]+=1
+	p.records[m.who]=history
+	var say=""
+	if won:p.duels+=1
+	if m.get("parts",false):
+		var list=r.shelf if won else p.shelf
+		var a=find(list,m.give if won else m.want)
+		if a!=null:
+			list.erase(a)
+			if won:p.shelf.append(a)
+			else:r.shelf.push_front(a)
+			say=("WON  " if won else "LOST  ")+shop.parts[a.id].name+"  /  %d%%"%a.cond
+	elif m.pink:
+		if won:
+			var prize=r.car
+			claim_ride(r)
+			var spare=shop.cars.filter(func(x):return x.id!=prize and not p.owned.has(x.id))
 			r.car=any(spare).id if not spare.is_empty() else c.car
 			r.power=maxi(0,int(r.power)-2)
 			say="YOU WON THE PINK SLIP TO %s"%shop.cars[shop.index_of(prize)].name
-		else:
-			p.cash+=int(m.stake)*2
-			say="YOU TOOK $%d OFF %s"%[m.stake,c.short]
-	elif m.pink and shop.can_part_with(shop.base().id):
-		var lost = shop.base()
-		r.car=lost.id
-		delist(lost.id)
-		shop.remove_car(lost.id)
-		say="%s DROVE HOME IN YOUR %s"%[c.short,nick(lost.name)]
+		elif shop.can_part_with(shop.base().id):
+			var lost=shop.base()
+			give_ride(r,lost.id)
+			say="%s DROVE HOME IN YOUR %s"%[c.short,nick(lost.name)]
+	elif m.stake==0:
+		say="BRAGGING RIGHTS GO TO "+("YOU" if won else c.short)
+	elif won:
+		r.cash-=int(m.stake)
+		p.cash+=int(m.stake)*2
+		say="YOU TOOK $%d OFF %s"%[m.stake,c.short]
 	else:
 		r.cash=int(r.cash)+int(m.stake)
 		say="%s KEEPS YOUR $%d"%[c.short,m.stake]

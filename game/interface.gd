@@ -135,7 +135,7 @@ func home():
 	label("MUNDY MORNING STUDIOS    /    v"+str(ProjectSettings.get_setting("application/config/version")),left,682,19,PAPER,Head,0,440,3)
 	if not p.cup.is_empty():
 		slab(w-m-288,556,286,50,INK)
-		label("CIRCUIT IN PROGRESS     %d / %d"%[int(p.cup.next)+1,shop.tracks.size()],w-m-145,580,24,GOLD,Head,1)
+		label("CIRCUIT IN PROGRESS     %d / %d"%[int(p.cup.next)+1,shop.tour_length()],w-m-145,580,24,GOLD,Head,1)
 
 func map_path(t,x,y,sx,sy,display_cars=false):
 	if not map_cache.has(t.id):map_cache[t.id]=Road.new(t)
@@ -163,7 +163,7 @@ func map_path(t,x,y,sx,sy,display_cars=false):
 
 func events():
 	bg()
-	header("RACE NIGHT","FIVE-TOWN CIRCUIT" if g.mode==1 else DIFF[p.difficulty]+"   /   AUTO GAS",true)
+	header("RACE NIGHT","%d-TOWN CIRCUIT"%shop.tour_length() if g.mode==1 else DIFF[p.difficulty]+"   /   AUTO GAS",true)
 	var t=g.track()
 	var lw=u*0.24
 	var x=m+lw+32
@@ -173,7 +173,7 @@ func events():
 	var active=g.mode
 	var tour=not p.cup.is_empty() and active==1
 	for i in 3:
-		button(["quick","cup","solo"][i],["QUICK RACE","CIRCUIT","GHOST RUN"][i],m,145+i*120,lw,99,GOLD if i==active else SLATE,39,["3 LAPS  /  5 CARS","5 STOPS  /  POINTS","1 LAP  /  PERSONAL BEST"][i])
+		button(["quick","cup","solo"][i],["QUICK RACE","CIRCUIT","GHOST RUN"][i],m,145+i*120,lw,99,GOLD if i==active else SLATE,39,["3 LAPS  /  5 CARS","%d STOPS  /  POINTS"%shop.tour_length(),"1 LAP  /  PERSONAL BEST"][i])
 	if active==1:
 		if tour:button("resetcup","RESET TOUR",m,522,lw,60,SLATE,28)
 		else:label("Piston Cup",m+lw/2,542,42,GOLD,Pen,1,lw)
@@ -192,6 +192,9 @@ func events():
 			var fx=x+cw-(ids.size()-i)*63
 			image_rect(who.face,fx,184,54,54)
 			box(fx,238,54,4,Color(who.paint))
+			zone("m_call:%d"%shop.cast.find(who),fx-3,180,60,66)
+		slab(x+6,215,cw-ids.size()*63-23,31,Color("091821cd"),4)
+		label("TAP A RIVAL TO CHALLENGE",x+12,230,19,PAPER,Head,0,cw-ids.size()*63-35)
 	label(t.name,x+cw/2,295,51,PAPER,Big,1,cw-52)
 	label(t.town+", "+t.state,x+cw/2,335,24,TEAL,Head,1,cw-145)
 	map_path(t,x+77,370,cw-154,120)
@@ -211,16 +214,17 @@ func events():
 		label(("BOUNTY WON    /    " if done else "$200 BOUNTY    /    ")+t.bounty,m,660,23,TEAL if done else GOLD,Head,0,u*0.59)
 	else:label(t.brief,m,641,27,PAPER,Head,0,u*0.59)
 	var caption="START RACE" if active==0 else "CHASE GHOST" if active==2 and p.best.has(shop.ghost_key()) else "SET A TIME"
-	if active==1:caption="RACE  %d / %d"%[int(p.cup.get("next",0))+1,shop.tracks.size()]
+	if active==1:caption="RACE  %d / %d"%[int(p.cup.get("next",0))+1,shop.tour_length()]
 	button("go",caption,w-m-u*0.36,598,u*0.36,84,GOLD,47)
 
 func garage():
 	bg()
 	header("THE BONEYARD","",true)
-	button("lineup","VIEW LINEUP",m+402,26,182,57,TEAL,29)
+	var shift=minf(402.0,u-736)
+	button("lineup","VIEW LINEUP",m+shift,26,163,57,TEAL,28)
 	button("bomb_shop","     BOMBS   %02d"%p.bombs,w-m-408,26,187,57,VIOLET,28)
 	image_rect(Bomb,w-m-404,30,49,49)
-	button("m_open","TOUCHLIST",m+598,26,minf(190,w-m*2-1022),57,LILAC,28)
+	button("m_open","TOUCHLIST",m+shift+180,26,minf(190,u-shift-605),57,LILAC,28)
 	var car=shop.active()
 	var lx=m+6
 	var sx=336.0
@@ -267,7 +271,9 @@ func garage():
 	else:label("Car locked for this tour",lx+sx/2,533,26,FADE,Head,1)
 	var broken=shop.ride(shop.base().id).faults.size()
 	button("m_bench","WORKBENCH",mid,498,data_width-8,64,RED if broken else SLATE,31,"%d REPAIR%s NEEDED"%[broken,"" if broken==1 else "S"] if broken else "POWER RATING  %d"%shop.rating(shop.base().id))
-	button("back_select","READY",rx+6,498,right-12,64,GOLD,34)
+	var plate=shop.plates(car.id)
+	button("m_weld","WELD SHOP",rx+5,498,right*0.47-13,64,RED if plate.kind and plate.hp<=25 else LILAC,28,"STEEL %d%%"%plate.hp if plate.kind else "BOMB ARMOR")
+	button("back_select","READY",rx+right*0.47+8,498,right*0.53-13,64,GOLD,32)
 	var mine=shop.owned_cars()
 	var scroll=mine.size()>5
 	var slot=(u-(108 if scroll else 0))/mini(5,mine.size())
@@ -326,6 +332,7 @@ func lineup_view():
 				line(outer,y,outer,y+(25 if y==159 else -25),color,4)
 		draw_body(a,x+Vector2(5,8),zoom*1.025,Color("00000098"))
 		draw_body(a,x,zoom)
+		draw_plates(a,x,zoom,shop.plates(a.id))
 		headlights(a,x,zoom,g.lamp_lift,minf(111,x.y-a.race_size.y*zoom*0.5-126))
 		box(left+3,553,slot-6,123,GOLD if selected else DARK)
 		var ink = INK if selected else PAPER
@@ -346,7 +353,9 @@ func custom():
 	var width=w-m-rx-18
 	var x=m+11
 	portrait(a,x,150,316)
-	draw_body(a,Vector2(x+403,270),minf(231.0/a.race_size.y,143.0/a.race_size.x))
+	var zoom=minf(231.0/a.race_size.y,143.0/a.race_size.x)
+	draw_body(a,Vector2(x+403,270),zoom)
+	draw_plates(a,Vector2(x+403,270),zoom,shop.plates(a.id))
 	slab(x+334,405,137,57,SLATE)
 	label("RACE VIEW",x+402,433,23,WHITE,Head,1)
 	label("CAR NAME",rx,139,23,TEAL)
@@ -404,8 +413,9 @@ func custom():
 		label("Or choose a transparent overhead PNG to race it.",x,627,22,FADE,Head,0,467)
 		label("Files stay on this device." if not OS.has_feature("ios") else "Save in Files > On My iPhone > Touch Beaters first.",x,661,20,FADE,Head,0,467)
 	box(rx,535,width,2,SLATE)
-	slab(rx+4,561,38,44,Color(a.paint),4)
-	label("#"+a.number+"    /    "+shop.base().name,rx+59,582,30,PAPER,Big,0,width-72)
+	button("stripe",["STRIPES  /  OFF","TWIN STRIPES","CHECKERS","SLASHES"][a.stripe],rx+5,551,width*0.49-14,50,SLATE,26)
+	button("accent","TRIM COLOR",rx+width*0.50+6,551,width*0.50-64,50,SLATE,25)
+	slab(rx+width-41,553,37,46,Color(a.accent),4)
 	button("save","SAVE & RACE" if g.editing_heat else "SAVE MY CAR",rx+7,618,width-14,66,GOLD,36)
 
 func bomb_shop():
@@ -434,8 +444,8 @@ func bomb_shop():
 	if not max_buy:fact="YOUR RACK IS FULL" if p.bombs==shop.BOMB_LIMIT else "EARN CASH BY FINISHING A RACE"
 	label(fact,x,423,26,PAPER,Head,0,width)
 	button("purchase","BUY  %d     /     $%d"%[g.order,cost] if max_buy>0 else "FULL" if p.bombs==shop.BOMB_LIMIT else "NEED $%d"%shop.BOMB_PRICE,x+7,463,width-13,76,GOLD if max_buy else SLATE,38)
-	label("Grab purple bombs on the track. Tap BLAST to stall nearby rivals for 1.2 seconds.",center,601,29,PAPER,Head,1,panel)
-	label("No target? You keep your bomb. Recharge takes 4.5 seconds. Ghost Run stays solo.",center,646,23,FADE,Head,1,panel)
+	label("Rivals grab bombs too. Boost out of the red ring or blast them first.",center,601,29,PAPER,Head,1,panel)
+	label("No target? Keep the bomb. Cooldown is 4.5 seconds. Weld steel in the garage for protection.",center,646,23,FADE,Head,1,panel)
 
 func hud():
 	var h=g.heat
@@ -455,8 +465,15 @@ func hud():
 	label("%d / %d"%[lap,h.laps],m+210,36,38,PAPER,Big)
 	line(m+302,14,m+302,57,SLATE,2)
 	label(time_text(h.time),m+326,36,37,PAPER,Big)
-	label(g.toast if g.timer>0 else track.town+"   /   "+track.state,center+16,36,31,GOLD,Big,1,248)
-	label("HITS  %02d"%c.hits,w-m-305,36,25,WHITE,Head,1,115)
+	var message=g.toast if g.timer>0 else track.town+"   /   "+track.state
+	var danger=false
+	for other in h.cars:
+		if other.fuse>0 and h.in_range(c,other):danger=true
+	label("BLAST! GET CLEAR" if danger else message,center+16,36,31,RED if danger else GOLD,Big,1,minf(248,u-842))
+	if not h.solo and c.plate.kind:
+		label("HITS  %02d"%c.hits,w-m-305,21,20,WHITE,Head,1,113)
+		label("STEEL %d%%"%c.plate.hp,w-m-305,48,21,TEAL if c.plate.hp>30 else RED,Head,1,113)
+	else:label("HITS  %02d"%c.hits,w-m-305,36,25,WHITE,Head,1,115)
 	button("zoom","WIDE" if p.zoom else "CLOSE",w-m-220,9,114,51,SLATE,24)
 	slab(w-m-75,8,77,54,SLATE)
 	for i in 2:box(w-m-49+i*16,22,8,27,PAPER)
@@ -489,7 +506,7 @@ func hud():
 	zone("nitro",boost_x-9,580,222,140)
 	var bomb_x=drift_x if h.solo else drift_x-165
 	if not h.solo:
-		var loaded=h.bombs>0 and h.blast_wait<=0 and g.countdown<=0
+		var loaded=c.stun<=0 and h.bombs>0 and h.blast_wait<=0 and g.countdown<=0
 		var armed=loaded and h.target_count()>0
 		slab(bomb_x,612,144,91,VIOLET if armed else SLATE)
 		slab(bomb_x,612,144,4,LILAC if armed else FADE)
@@ -508,7 +525,7 @@ func hud():
 	if g.countdown>0 or h.time<0.52:
 		var text=str(ceili(g.countdown)) if g.countdown>0 else "GO!"
 		var sc=1+0.12*fposmod(g.countdown,1.0)
-		var y=307 if track.id!="peanut" else 217
+		var y=307 if not track.has("crossings") else 217
 		var launch=g.countdown>0 and g.countdown<=0.34
 		slab(center-69,y-60,138,123,GOLD if launch else INK,14)
 		label(text,center,y,int(108*sc),INK if launch else TEAL if g.countdown<=0 else GOLD,Big,1,133)
@@ -530,7 +547,7 @@ func tutorial():
 		["STEER","Auto gas is on. Tap left or right to turn the car."],
 		["DRIFT","Hold to brake and slide. Release to power out."],
 		["BOOST","Hit rivals, land jumps or grab a bolt. Tap to spend one bar."],
-		["BLAST","Collect purple bombs. Tap BLAST near rivals to stall them."],
+		["BLAST","Grab purple bombs. Blast first or escape a rival’s red ring."],
 		["VIEW","Tap CLOSE to follow your car or WIDE to see the whole track."]]
 	for i in lines.size():
 		var y=231+i*57
@@ -566,6 +583,8 @@ func result():
 	var h=g.heat
 	var is_cup=g.mode==1
 	var title=("CIRCUIT CHAMP!" if g.champ else "CIRCUIT COMPLETE") if g.tour_done else ("GHOST RUN" if h.solo else ("GRUDGE SETTLED" if h.rank==1 else "GRUDGE LOST") if g.mode==3 else PLACE[h.rank-1]+" AT "+h.road.spec.town)
+	if g.mode==3 and g.duel.get("pack",false):
+		title=PLACE[h.rank-1]+"   /   BET "+("WON" if g.won_stake else "LOST")
 	header(title,"+$%d   /   RACE PURSE"%(h.coins+(500 if g.champ else 0)),true)
 	var pic=354
 	var x=m+8
@@ -595,7 +614,9 @@ func result():
 			label(a.driver+"   /   #"+a.number+" "+a.name,right+72,y+28,30,GOLD if you else WHITE,Big,0,room-282)
 			var string=("P%d     /     %d"%[entry.place+1,entry.points]) if is_cup else ("%d     /     "%entry.hits+time_text(entry.finish))
 			label(string,right+room-17,y+28,26,PAPER,Head,2)
-		if g.verdict!="":
+		if g.verdict!="" and h.results.size()>2:
+			label(g.verdict,right,515,28,GOLD if g.won_stake else RED,Big,0,room)
+		elif g.verdict!="":
 			label(g.verdict,right,340,40,GOLD if h.rank==1 else RED,Big,0,room)
 			var rival=shop.person(g.duel.who)
 			image_rect(rival.face,right,372,122,122)
@@ -606,7 +627,11 @@ func result():
 			var other=h.results[0].model if not h.results[0].model.racer=="you" else h.results[1].model
 			var who=shop.person(other.racer)
 			label("%s:  %s"%[who.short,who.win if h.rank>1 else who.lose],right,517,27,PAPER,Pen,0,room)
-	label("TIME   "+time_text(h.time)+"       BEST LAP   "+time_text(h.best)+"       HITS   %d       JUMPS   %d"%[h.player.hits,h.player.jumps],m+7,561,27,WHITE,Head,0,u*0.73)
+	var stats="TIME  "+time_text(h.time)+"    LAP  "+time_text(h.best)+"    HITS  %d    JUMPS  %d"%[h.player.hits,h.player.jumps]
+	if not h.solo:
+		stats+="    BLASTS TAKEN  %d"%h.player.blasted
+		if h.player.plate.kind:stats+="    STEEL  %d%%"%h.player.plate.hp
+	label(stats,m+7,561,25,WHITE,Head,0,u*0.78)
 	if g.record and not h.solo:label("NEW TRACK BEST!",w-m-5,561,27,GOLD,Head,2)
 	button("quit","RACE NIGHT",m,604,u*0.19,76,SLATE,31)
 	button("garage","PIT STOP",m+u*0.21,604,u*0.18,76,TEAL,31)

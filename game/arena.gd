@@ -1,6 +1,7 @@
 extends "res://game/canvas.gd"
 # Stable geometry is recorded by the canvas once for the entire heat.
 const Sheet = preload("res://art/props/sheet.webp")
+const Tour = preload("res://art/props/tour.webp")
 var road
 var spec
 var scene
@@ -20,9 +21,9 @@ func setup(r):
 	queue_redraw()
 
 func prop(id,x,y,size):
-	var i = int(id)
+	var i = int(id)%16
 	draw_circle(Vector2(x+size*0.1,y+size*0.28),size*0.31,Color("36170c42"))
-	draw_texture_rect_region(Sheet,Rect2(x-size*0.5,y-size*0.5,size,size),Rect2((i%4)*256+1,(i/4)*256+1,254,254))
+	draw_texture_rect_region(Tour if id>=16 else Sheet,Rect2(x-size*0.5,y-size*0.5,size,size),Rect2((i%4)*256+1,(i/4)*256+1,254,254))
 
 func pipe(lane,thickness,tint):
 	var path = PackedVector2Array()
@@ -107,7 +108,7 @@ func _draw():
 		for i in qty:
 			var s = i*pad
 			var p = road.pos(s,lane)
-			if spec.id=="peanut" and p.distance_to(Vector2(640,350))<125: continue
+			if road.at_crossing(p,118): continue
 			var p2 = road.pos(s+pad*0.97,lane)
 			var shade = Color("ff6439") if i%4<2 else Color("ffe7bb")
 			draw_line(p+Vector2(0,4),p2+Vector2(0,4),Color("291f26"),8,true)
@@ -128,7 +129,7 @@ func _draw():
 	for i in range(1,13):
 		var s = i*road.length/13.0
 		var p = road.pos(s,-outside*0.66)
-		if spec.id=="peanut" and p.distance_to(Vector2(640,350))<120: continue
+		if road.at_crossing(p,120): continue
 		point_arrow(p,road.tangent(s).angle(),8,Color("ffebac99"),3)
 	for spot in spec.mud:
 		var s = spot[0]*road.length

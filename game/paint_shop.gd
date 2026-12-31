@@ -17,6 +17,8 @@ class Stamp extends Node2D:
 	var digits = ""
 	var axes = Transform2D.IDENTITY
 	var plate = false
+	var accent: Color
+	var style=0
 	var base_color: Color
 	func _draw():
 		var dark = base_color.r*0.31+base_color.g*0.58+base_color.b*0.11 < 0.58
@@ -27,6 +29,9 @@ class Stamp extends Node2D:
 			draw_rect(Rect2(-0.035,-0.03,1.07,1.06),Ink)
 			draw_rect(Rect2(0,0,1,1),base_color)
 			draw_rect(Rect2(0,0,1,0.023),Color(1,1,1,0.42))
+			if style:
+				for y in [0.027,0.92]:
+					draw_rect(Rect2(0.04,y,0.92,0.055),accent)
 			for i in [0.055,0.945]:
 				for j in [0.048,0.952]:
 					draw_circle(Vector2(i,j),0.018,ink)
@@ -129,6 +134,11 @@ func build(car,i):
 	panel.polygon=shell
 	panel.uv=shell
 	panel.material.set_shader_parameter("coat",paint)
+	stamp.accent=Color(car.get("accent","fff1ce"))
+	stamp.style=int(car.get("stripe",0))
+	panel.material.set_shader_parameter("stripe",stamp.style)
+	panel.material.set_shader_parameter("accent",stamp.accent)
+	panel.material.set_shader_parameter("card",card)
 	panel.material.set_shader_parameter("key",Color(car.sample if imported else spec.get("key",car.source_color)))
 	panel.material.set_shader_parameter("gain",1.15 if imported else spec.get("gain",1.69 if car.id=="suit" else 1.15))
 	panel.material.set_shader_parameter("isolate_trim",not card and not imported)
