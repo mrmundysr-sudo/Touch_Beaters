@@ -79,6 +79,8 @@ func vehicle(c):
 		var radius = maxf(30.0,body.y*0.5+3.5)+1.5*sin(clock*8)
 		draw_arc(p,radius,0,TAU,36,Color("141314c7"),5,true)
 		draw_arc(p,radius,0,TAU,36,GOLD,2.6,true)
+		if g.chain>=3 and g.heat.time<g.chain_until:
+			draw_arc(p,radius+8.0,-g.clock*4.0,TAU*0.72-g.clock*4.0,24,RED,3.2,true)
 	if c.nitro>0:
 		var tail = p-Vector2.from_angle(c.rot)*(body.y*0.5-11)-car_y
 		for a in [-1,1]:

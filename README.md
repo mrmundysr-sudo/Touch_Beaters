@@ -4,6 +4,14 @@
 
 **Built cheap. Driven hard.** A dirt racing game about cheap cars and worse deals from Mundy Morning Studios, made in Godot 4.7.2. Pick a driver, pick a ride in the Boneyard and take it from Valdosta to Baton Rouge. Five cars are yours on the first launch. Ten more come and go on Touchlist.
 
+## Stay in the car, version 0.3.1
+
+Nothing about the deals, the steel or the purse math changed. The heat itself asks you back.
+
+- The bar names who you're hunting and how many yards are in it. A pass and an inches-off moment get a call.
+- Hits, jumps, boosts and lightning inside a couple of seconds build a chain. At three it shows on the car and pays bragging rights on the result card.
+- Win streaks sit on the home screen once you're two deep. The button after a win says **Keep the Streak**. Miss the stripe from a real run and it says **Get It Back**. Ghost Run does not touch the streak. Old saves pick this up at zero.
+
 ## Your first heat
 
 Open **Garage → View Lineup** to compare your race bodies at the same scale. Toggle **Lights** to see the twin lamps on #71 and the pop-ups on #82. Tap a car for its portrait, ad and upgrades. During a circuit you can still inspect the lineup, but the driver stays with the same car for all 13 stops.

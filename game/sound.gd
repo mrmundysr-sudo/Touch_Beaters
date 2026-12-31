@@ -20,7 +20,7 @@ func player(stream,db):
 
 func _ready():
 	rng.seed = 42
-	for name in ["engine","tires","hit","tap","boost","pickup","beep","start","finish","buy","thump","blast"]:
+	for name in ["engine","tires","hit","tap","boost","pickup","beep","start","finish","buy","thump","blast","pass","chain"]:
 		clips[name] = make_sample(name)
 	for i in 7: voices.append(player(null,-10))
 	motor = player(clips.engine,-80)
@@ -30,7 +30,7 @@ func _ready():
 	song = player(music,-11)
 
 func make_sample(id):
-	var durations = {"engine":1.0,"tires":1.0,"hit":0.32,"tap":0.073,"boost":0.65,"pickup":0.29,"beep":0.17,"start":0.41,"finish":0.78,"buy":0.34,"thump":0.25}
+	var durations = {"engine":1.0,"tires":1.0,"hit":0.32,"tap":0.073,"boost":0.65,"pickup":0.29,"beep":0.17,"start":0.41,"finish":0.78,"buy":0.34,"thump":0.25,"pass":0.24,"chain":0.32}
 	var raw = PackedByteArray()
 	durations["blast"]=0.72
 	var count = int(RATE*durations[id])
@@ -59,6 +59,8 @@ func make_sample(id):
 			"beep","start": value = (0.59*sin(wave*(970 if id=="start" else 462))+0.18*sin(wave*(1940 if id=="start" else 924)))*minf(1,6*(1-u))
 			"finish": value = 0.62*sin(wave*[440,550,660,880][mini(3,int(u*5))])*minf(1,2*(1-u))
 			"buy": value = (0.38*sin(790*wave)+0.35*sin(1320*wave)+low)*exp(-u*4)
+			"pass": value = (0.55*sin(wave*(640+220*u))+0.28*sin(wave*1040))*exp(-u*5.2)
+			"chain": value = (0.5*sin(wave*(480+360*u))+0.34*sin(wave*(760+180*u)))*pow(1.0-u,1.15)
 		if id not in ["engine","tires"]: value *= minf(1,i/32.0)
 		raw.encode_s16(i*2,int(clampf(value,-1,1)*31500))
 	var sample = AudioStreamWAV.new()

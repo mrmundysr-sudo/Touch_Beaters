@@ -657,6 +657,29 @@ func test_five_car_bet():
 	verify(app.profile.cash==825 and app.dealer.market.record("roux")==[1,1],"forfeit and record")
 	print("Five-car side bet, confirmation, relative finishing order and rematch checked.")
 
+func test_heat_feel():
+	app.profile.hero="dot"
+	app.profile.help_seen=true
+	app.profile.streak=4
+	app.profile.best_streak=4
+	app.mode=app.Quick
+	app.start_heat()
+	app.countdown=0
+	var line=app.chase_line()
+	verify(line.begins_with("HUNT") or line.begins_with("LEAD") or line=="CLEAR TRACK","chase line")
+	app.heat.rank=1
+	app.mark_streak()
+	verify(app.profile.streak==5 and app.profile.best_streak==5,"streak climbs without touching cash")
+	app.heat.rank=4
+	app.mark_streak()
+	verify(app.profile.streak==0 and app.broke_from==5,"streak snaps")
+	app.heat.time=1.0
+	app.note_chain()
+	app.note_chain()
+	app.note_chain()
+	verify(app.chain==3 and app.chain_peak==3,"chain builds in one scramble")
+	print("Chase line, win streak and chain checked.")
+
 func run():
 	app=load("res://main.tscn").instantiate()
 	root.add_child(app)
@@ -680,6 +703,7 @@ func run():
 	test_five_car_bet()
 	test_weld_and_rival_bombs()
 	test_callouts()
+	test_heat_feel()
 	print("Failures ",failures)
 	app.queue_free()
 	await process_frame

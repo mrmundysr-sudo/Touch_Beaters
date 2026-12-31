@@ -9,7 +9,8 @@ const DEFAULTS = {
 	"music":true,"audio":true,"buzz":true,"assist":true,"difficulty":1,"zoom":false,
 	"best":{},"trophies":0,"starts":0,"wins":0,"hits":0,"cup":{},"help_seen":false,
 	"hero":"","owned":["boat","mule","suit","jar","wedge"],"rides":{},"shelf":[],"rivals":{},
-	"watch":[],"records":{},"market":{},"mail":[],"news":[],"duel":{},"deals":0,"flips":0,"duels":0,"serial":0
+	"watch":[],"records":{},"market":{},"mail":[],"news":[],"duel":{},"deals":0,"flips":0,"duels":0,"serial":0,
+	"streak":0,"best_streak":0
 }
 const STARTERS = ["boat","mule","suit","jar","wedge"]
 const SHELF_LIMIT = 24
@@ -91,7 +92,9 @@ func save():
 
 # Older saves keep every car they had. Anything a newer catalog doesn't know is dropped.
 func repair_save():
-	for k in ["deals","flips","duels","serial"]:profile[k]=int(profile[k])
+	for k in ["deals","flips","duels","serial","streak","best_streak"]:profile[k]=int(profile[k])
+	profile.streak=maxi(0,profile.streak)
+	profile.best_streak=maxi(profile.best_streak,profile.streak)
 	for id in profile.records:
 		var record=profile.records[id]
 		profile.records[id]=[int(record[0]),int(record[1])]

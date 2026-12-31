@@ -16,6 +16,11 @@ var dealer
 var duel = {}
 var verdict = ""
 var won_stake=false
+var chain := 0
+var chain_peak := 0
+var chain_until := 0.0
+var close_cool := 0.0
+var broke_from := 0
 var profile
 var heat
 var ghost = []
@@ -213,13 +218,30 @@ func start_heat(retry=false):
 	record=false
 	champ=false
 	verdict=""
+	chain=0
+	chain_peak=0
+	chain_until=0.0
+	close_cool=0.0
+	broke_from=0
 	set_state("race" if profile.help_seen else "help")
 	if state=="race":sound.play("beep")
 	camera(0.0)
 
+func mark_streak():
+	broke_from=0
+	if heat.solo:
+		return
+	if heat.rank==1:
+		profile.streak=int(profile.streak)+1
+		profile.best_streak=maxi(int(profile.best_streak),int(profile.streak))
+	else:
+		broke_from=int(profile.streak)
+		profile.streak=0
+
 func tally():
 	var driver = heat.player.model
 	var t = heat.road.spec
+	mark_streak()
 	heat.coins=roundi(heat.coins*garage.perk("purse",1.0)*(1.25 if profile.difficulty==2 and mode!=Solo else 1.0))
 	if bounty:
 		profile.bounties[t.id]=true
@@ -312,6 +334,7 @@ func race_effects():
 						var rival=garage.person(heat.cars[e[4]].model.get("racer",""))
 						if not rival.is_empty() and randf()<0.6:show_message(rival.short+": "+rival.hits[randi()%rival.hits.size()],1.05)
 						else:show_message(["PAINT SWAP!","THAT'LL BUFF OUT","FENDER BENDER!","HOLD MY TEA!"][heat.player.hits%4],0.65)
+					note_chain()
 				"wall":
 					shock=0.09
 					sound.play("thump")
@@ -319,12 +342,83 @@ func race_effects():
 				"land":
 					sound.play("thump",-8.0,0.88)
 					buzz(23)
+					note_chain()
 				"boost":
 					sound.play("boost",-6.0)
 					buzz(26)
-				"can":sound.play("pickup")
+					note_chain()
+				"can":
+					sound.play("pickup")
+					note_chain()
 		elif e[0]=="slam" and e[1].distance_to(heat.player.p)<300:
 			sound.play("hit",-18.0,0.85)
+
+func note_chain():
+	if heat.time<=chain_until:
+		chain+=1
+	else:
+		chain=1
+	chain_until=heat.time+2.6
+	chain_peak=maxi(chain_peak,chain)
+	if chain>=3:
+		show_message("CHAIN  ×%d"%chain,0.72)
+		sound.play("chain",-9.0,0.9+minf(chain,6)*0.04)
+		shock=maxf(shock,0.07)
+
+func flavor(was_rank):
+	if heat.complete or close_cool>0.0 or heat.solo:
+		return
+	if heat.rank<was_rank and heat.time>0.8:
+		var victim=""
+		var best=-1.0e9
+		for c in heat.cars:
+			if c.id==0:
+				continue
+			var gap=heat.road.loop_delta(heat.player.s,c.s)
+			if gap<0.0 and gap>best:
+				best=gap
+				victim=c.model.driver if c.model.get("driver","")!="" else "#"+str(c.model.number)
+		show_message("PASSED  "+victim if victim!="" else "PASSED!",0.7)
+		sound.play("pass",-8.0,1.08)
+		close_cool=0.9
+		return
+	if heat.player.v.length()<110 or heat.player.air>0:
+		return
+	for c in heat.cars:
+		if c.id==0 or c.finish>=0 or c.air>0 or c.stun>0:
+			continue
+		var d=heat.player.p.distance_to(c.p)
+		if d<58 and d>26 and absf(heat.road.loop_delta(heat.player.s,c.s))<48:
+			var name=c.model.driver if c.model.get("driver","")!="" else "#"+str(c.model.number)
+			show_message("INCHES OFF  "+name,0.55)
+			sound.play("pass",-14.0,1.32)
+			close_cool=1.35
+			return
+
+func chase_line():
+	if not heat or heat.solo or countdown>0:
+		return ""
+	var ahead=null
+	var ahead_d=1.0e9
+	var back=null
+	var back_d=1.0e9
+	for c in heat.cars:
+		if c.id==0:
+			continue
+		var gap=heat.road.loop_delta(heat.player.s,c.s)
+		if gap>6.0 and gap<ahead_d:
+			ahead_d=gap
+			ahead=c
+		elif gap<-6.0 and -gap<back_d:
+			back_d=-gap
+			back=c
+	if ahead:
+		var who=ahead.model.driver if ahead.model.get("driver","")!="" else "#"+str(ahead.model.number)
+		return "HUNT  %s    %d YD"%[who,int(ahead_d)]
+	if back:
+		var who=back.model.driver if back.model.get("driver","")!="" else "#"+str(back.model.number)
+		return "LEAD  %s    %d YD"%[who,int(back_d)]
+	return "CLEAR TRACK"
 
 func _physics_process(dt):
 	if state!="race" or testing: return
@@ -347,6 +441,8 @@ func race_tick(dt):
 		return
 	var steer = float(held("right"))-float(held("left"))
 	var drift = held("drift")
+	var was_rank=heat.rank
+	var quiet=timer
 	heat.tick([steer,drift,fire,1.0],detonate)
 	detonate=false
 	if not heat.solo and (heat.bombs!=profile.bombs or heat.steel_dirty):
@@ -354,6 +450,9 @@ func race_tick(dt):
 		garage.save()
 	fire = false
 	race_effects()
+	if timer==quiet:
+		flavor(was_rank)
+	close_cool=maxf(0.0,close_cool-dt)
 	var t=heat.road.spec
 	if not heat.solo and not bounty and not profile.bounties.has(t.id) and t.has("metric"):
 		if heat.player.get(t.metric,0)>=t.goal:

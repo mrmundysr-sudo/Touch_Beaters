@@ -132,6 +132,9 @@ func home():
 		label("BEHIND THE WHEEL",w-m-196,641,19,TEAL)
 		label(h.short,w-m-196,673,38,PAPER,Big,0,184)
 		zone("m_cast",w-m-292,615,294,90)
+	if int(p.streak)>=2:
+		slab(w-m-268,498,266,46,GOLD)
+		label("WIN STREAK   ×%d"%int(p.streak),w-m-135,521,28,INK,Big,1,246)
 	label("MUNDY MORNING STUDIOS    /    v"+str(ProjectSettings.get_setting("application/config/version")),left,682,19,PAPER,Head,0,440,3)
 	if not p.cup.is_empty():
 		slab(w-m-288,556,286,50,INK)
@@ -478,6 +481,13 @@ func hud():
 	slab(w-m-75,8,77,54,SLATE)
 	for i in 2:box(w-m-49+i*16,22,8,27,PAPER)
 	zone("pause",w-m-84,0,104,79)
+	var hunt=g.chase_line()
+	if hunt!="":
+		slab(m,82,minf(520,u*0.42),34,INK)
+		label(hunt,m+minf(520,u*0.42)*0.5,99,22,GOLD,Head,1,minf(500,u*0.4))
+	if g.chain>=3 and h.time<g.chain_until:
+		slab(w-m-188,82,176,34,GOLD)
+		label("CHAIN ×%d"%g.chain,w-m-100,99,24,INK,Big,1)
 	box(0,606,w,114,Color("081923ef"))
 	box(0,606,w,3,Color("446775"))
 	var bx=m-2
@@ -631,12 +641,22 @@ func result():
 	if not h.solo:
 		stats+="    BLASTS TAKEN  %d"%h.player.blasted
 		if h.player.plate.kind:stats+="    STEEL  %d%%"%h.player.plate.hp
+		if h.rank==1 and int(p.streak)>=2:
+			stats="STREAK ×%d    "%int(p.streak)+stats
+		elif g.broke_from>=2:
+			stats="STREAK SNAPPED    "+stats
+		if g.chain_peak>=3:
+			stats+="    CHAIN ×%d"%g.chain_peak
 	label(stats,m+7,561,25,WHITE,Head,0,u*0.78)
 	if g.record and not h.solo:label("NEW TRACK BEST!",w-m-5,561,27,GOLD,Head,2)
 	button("quit","RACE NIGHT",m,604,u*0.19,76,SLATE,31)
 	button("garage","PIT STOP",m+u*0.21,604,u*0.18,76,TEAL,31)
 	button("m_open","TOUCHLIST",m+u*0.41,604,u*0.22,76,LILAC,33,"%d IN THE MAILBOX"%p.mail.size() if not p.mail.is_empty() else "NEW ADS POSTED")
-	button("go","NEXT TOWN" if is_cup and not g.tour_done else "NEW TOUR" if is_cup else "MOVE ON" if g.mode==3 else "RACE AGAIN",m+u*0.65,604,u*0.35,76,GOLD,42)
+	var again="RACE AGAIN"
+	if not h.solo and g.mode!=1 and g.mode!=3:
+		if h.rank==1 and int(p.streak)>=1: again="KEEP THE STREAK"
+		elif g.broke_from>=2: again="GET IT BACK"
+	button("go","NEXT TOWN" if is_cup and not g.tour_done else "NEW TOUR" if is_cup else "MOVE ON" if g.mode==3 else again,m+u*0.65,604,u*0.35,76,GOLD,34)
 
 func options():
 	bg()
@@ -653,5 +673,5 @@ func options():
 		label(labels[i],x+21,y+49,32,PAPER,Big,0,ww*0.52)
 		button(key,option,x+ww*0.58,y+15,ww*0.38,65,TEAL if p[key] or i==0 else SLATE,32)
 	label("AUTO GAS    /    LEFT + RIGHT TO STEER    /    HOLD DRIFT TO BRAKE    /    TAP BOOST TO SPEND ONE BAR",center,541,24,PAPER,Head,1,u)
-	label("Contact, jumps and lightning bolts fill the boost tank.",center,582,23,FADE,Head,1)
+	label("Contact, jumps and bolts fill boost. A hot chain and a win streak are why you stay in the car.",center,582,22,FADE,Head,1,u)
 	button("back_select","DONE",center-165,614,330,65,GOLD,35)
