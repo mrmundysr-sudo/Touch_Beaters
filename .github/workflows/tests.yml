@@ -63,13 +63,3 @@ jobs:
         run: |
           timeout 500 bash tests/verify.sh 2>&1 | tee verify.log
           ! grep -E 'SCRIPT ERROR' verify.log
-      # TEMP-BEGIN
-      - name: Contact sheet
-        if: always()
-        run: |
-          sudo apt-get install -y -qq imagemagick >/dev/null
-          cd build/captures
-          for f in wide/*.png; do mv "$f" "w_$(basename "$f")"; done
-          for f in *.png; do convert "$f" -resize 1040x480 -quality 62 "${f%.png}.jpg"; done
-          tar cf - *.jpg | base64 -w 4000 | sed 's/^/@@/'
-      # TEMP-END

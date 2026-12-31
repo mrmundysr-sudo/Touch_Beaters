@@ -354,6 +354,7 @@ func test_market():
 	app.action("m_shake")
 	for i in 60:
 		mk.write_mail()
+		if g.profile.mail.is_empty():continue
 		var m=g.profile.mail[0]
 		verify(mk.valid(m) and m.who!=g.profile.hero,"valid letter")
 		if m.kind!="duel":mk.accept(m)

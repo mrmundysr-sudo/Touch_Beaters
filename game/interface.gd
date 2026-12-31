@@ -127,15 +127,15 @@ func home():
 		label(p.mail.size(),left+sx*0.69-3,576,22,WHITE,Big,1)
 	var h=shop.hero()
 	if not h.is_empty():
-		slab(w-m-288,524,286,82,INK)
-		image_rect(h.face,w-m-280,529,72,72)
-		label("BEHIND THE WHEEL",w-m-196,546,19,TEAL)
-		label(h.short,w-m-196,578,38,PAPER,Big,0,184)
-		zone("m_cast",w-m-292,520,294,90)
+		slab(w-m-288,619,286,82,INK)
+		image_rect(h.face,w-m-280,624,72,72)
+		label("BEHIND THE WHEEL",w-m-196,641,19,TEAL)
+		label(h.short,w-m-196,673,38,PAPER,Big,0,184)
+		zone("m_cast",w-m-292,615,294,90)
 	label("MUNDY MORNING STUDIOS    /    v"+str(ProjectSettings.get_setting("application/config/version")),left,682,19,PAPER,Head,0,440,3)
 	if not p.cup.is_empty():
-		slab(w-m-288,617,286,50,INK)
-		label("CIRCUIT IN PROGRESS     %d / %d"%[int(p.cup.next)+1,shop.tracks.size()],w-m-145,641,24,GOLD,Head,1)
+		slab(w-m-288,556,286,50,INK)
+		label("CIRCUIT IN PROGRESS     %d / %d"%[int(p.cup.next)+1,shop.tracks.size()],w-m-145,580,24,GOLD,Head,1)
 
 func map_path(t,x,y,sx,sy,display_cars=false):
 	if not map_cache.has(t.id):map_cache[t.id]=Road.new(t)

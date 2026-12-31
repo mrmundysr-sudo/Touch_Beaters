@@ -130,7 +130,7 @@ func names():
 		var at = c.p+Vector2(0,c.model.race_size.y*0.5+15)
 		var sx = Head.get_string_size(c.model.driver,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+12
 		slab(at.x-sx/2,at.y-9,sx,18,INK,2)
-		label(c.model.driver,at.x,at.y-1,16,readable_paint(c.model),Head,1)
+		label(c.model.driver,at.x,at.y-1,16,PAPER,Head,1)
 
 func _draw():
 	if not heat:return
