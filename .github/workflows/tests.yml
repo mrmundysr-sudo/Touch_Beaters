@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+defaults:
+  run:
+    shell: bash
+
 permissions:
   contents: read
 
@@ -41,6 +45,13 @@ jobs:
           XDG_DATA_HOME="$PWD/build/qa" CAPTURE_PATH="$PWD/build/captures" LIBGL_ALWAYS_SOFTWARE=1 timeout 400 \
             xvfb-run -a -s '-screen 0 1600x900x24' godot --audio-driver Dummy --resolution 1560x720 --script tests/screens.gd -- --smoke 2>&1 | tee screens.log
           ! grep -E 'SCRIPT ERROR|Parse Error' screens.log
+      - name: Capture on a 16 by 9 phone
+        if: always()
+        run: |
+          mkdir -p build/captures/wide
+          XDG_DATA_HOME="$PWD/build/qa2" CAPTURE_PATH="$PWD/build/captures/wide" LIBGL_ALWAYS_SOFTWARE=1 timeout 400 \
+            xvfb-run -a -s '-screen 0 1600x900x24' godot --audio-driver Dummy --resolution 1280x720 --script tests/screens.gd -- --smoke 2>&1 | tee screens.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' screens.log
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -58,6 +69,7 @@ jobs:
         run: |
           sudo apt-get install -y -qq imagemagick >/dev/null
           cd build/captures
+          for f in wide/*.png; do mv "$f" "w_$(basename "$f")"; done
           for f in *.png; do convert "$f" -resize 1040x480 -quality 62 "${f%.png}.jpg"; done
           tar cf - *.jpg | base64 -w 4000 | sed 's/^/@@/'
       # TEMP-END

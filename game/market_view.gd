@@ -197,7 +197,7 @@ func listing():
 		para(fx_text(a),mid,y+118,mw,25,TEAL,Head,30,2)
 		var on=shop.ride(shop.base().id).parts.get(part.slot)
 		box(mid,y+186,mw,2,SLATE)
-		label("ON YOUR "+shop.active().name+" NOW",mid,y+208,19,FADE,Head,0,mw)
+		label("NOW ON YOUR "+mk.nick(shop.active().name),mid,y+208,19,FADE,Head,0,mw)
 		label("STOCK" if on==null else shop.parts[on.id].name+"    %d%%"%on.cond,mid,y+235,24,PAPER,Head,0,mw)
 		if on!=null:label(fx_text(on),mid,y+262,20,FADE,Head,0,mw)
 	var rx=mid+mw+36
@@ -317,15 +317,15 @@ func letter(m_):
 	var c=shop.person(m_.who)
 	if m_.kind=="duel":
 		var t=shop.tracks[int(m_.track)]
-		if m_.pink:return "PINK SLIPS at %s. Your %s against my %s. One on one, three laps."%[t.name,shop.active().name,shop.cars[shop.index_of(shop.rival(m_.who).car)].name]
+		if m_.pink:return "PINK SLIPS at %s. Your %s against my %s. One on one, three laps."%[t.name,mk.nick(shop.active().name),mk.nick(shop.cars[shop.index_of(shop.rival(m_.who).car)].name)]
 		return "%s  $%d says I beat you at %s. One on one, three laps."%[c.call,m_.stake,t.name]
 	var mine=mk.find(mk.my_items(),m_.want)
 	var theirs=mk.find(mk.their_items(m_.who),m_.give)
 	if mine==null:return "That deal is off."
 	var text="I'll give you "
-	if theirs!=null:text+="my %s (%d%%)"%[mk.item_name(theirs),theirs.cond]
+	if theirs!=null:text+="my %s (%d%%)"%[mk.nick(mk.item_name(theirs)),theirs.cond]
 	if m_.cash<0:text+=(" plus " if theirs!=null else "")+"$%d"%-int(m_.cash)
-	text+=" for your %s."%mk.item_name(mine)
+	text+=" for your %s."%mk.nick(mk.item_name(mine))
 	if m_.cash>0:text+=" You add $%d."%m_.cash
 	return text
 
@@ -447,13 +447,13 @@ func roster():
 	box(tx,238,5,92,LILAC)
 	label(who.perk_name,tx+18,257,27,LILAC,Big,0,tw-26)
 	para(who.perk_text,tx+18,284,tw-30,21,PAPER,Head,24,2)
-	var y=para(who.bio,rx,362,rw,22,PAPER,Head,27,6)
+	var y=para(who.bio,rx,362,rw,25,PAPER,Head,30,6)
 	para('"%s"'%who.quote,rx,minf(y+12,548),rw,32,GOLD,Pen,30,2)
 	var stock=shop.cars[shop.index_of(who.car)]
 	box(m,474,5*(s+10)-6,104,DARK)
 	image_rect(stock.portrait,m+6,480,92,92)
 	label("USUALLY DRIVES",m+114,496,18,FADE)
 	label(stock.name,m+114,524,31,PAPER,Big,0,5*(s+10)-130)
-	label("Race against them and it's what they'll bring. Play as them and every car in your garage is yours.",m+114,554,17,FADE,Head,0,5*(s+10)-130)
+	label("What you'll see when you race them",m+114,554,20,FADE,Head,0,5*(s+10)-130)
 	para("Switch drivers any time between tours. Garage, cash and parts stay with you.",m,616,u*0.55,22,FADE,Head,27,2)
 	button("m_hero","RACE AS "+who.short,w-m-u*0.36,598,u*0.36,84,GOLD,44)

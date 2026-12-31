@@ -1,6 +1,6 @@
 # The pit crew's art guide
 
-The two catalogs in `data/` are the content source. Keep the old IDs and order when updating a released build. The save uses IDs for parts, builds and best times, plus array positions for the current car and next stop. Back up test saves before changing those positions.
+The catalogs in `data/` are the content source. Keep the old IDs and order when updating a released build. The save uses IDs for parts, builds and best times, plus array positions for the current car and next stop. Back up test saves before changing those positions.
 
 ## Swap artwork
 
@@ -42,6 +42,16 @@ The editor renders two textures when the driver changes the paint or number. Aft
 
 The garage stores the shared stock, caps purchases at 99 and charges in-game cash. `game/heat.gd` defines the radius, cooldown, stun duration and random pickup placement. Each third of a lap gets a pickup that moves when collected or expired. A separate random stream keeps the driving simulation unchanged when nobody detonates a bomb.
 
+## Add a driver, part, problem or seller
+
+- `data/cast.json` holds the drivers. Put a square portrait in `art/cast/` named for the ID. `town` is a track ID, `car` is the chassis they start in, and `paint` and `number` are their livery. `taste` is the part slot they overpay for, and a `greed` above 1 means they want more than an even deal. Keep `hits` lines under about 24 characters. The grid needs at least five drivers. The picker shows two per town in track order.
+- `data/parts.json` holds the parts. Effects are speed in track units per second, grip in bite points, mass, launch as a fraction of acceleration, nitro in seconds, land as boost per landing and mud from 0 to 1. A part gives half its effect when worn out.
+- `data/faults.json` holds the repairs. Effects use the same keys with negative numbers. `cost` scales with the car's price.
+- `data/market.json` holds sellers and ad copy. The number beside each seller is the lowest share of the asking price they tend to accept.
+- `art/market/parts.webp` is a 3 by 2 sheet in slot order: engine, gearbox, tires, shocks, nitro, bumper.
+
+A car added to `data/cars.json` shows up on Touchlist by itself. Set `gain` in `data/paint.json` above 1 for dark factory paint, or `pale_roof` when the roof is cream.
+
 ## Add a town
 
 1. Append a track in `data/tracks.json`. Give it an ID and panorama stem. Set the short labels, color palette, sign copy and one-line driving tip.
@@ -58,4 +68,5 @@ The garage stores the shared stock, caps purchases at 99 and charges in-game cas
 - `game/arena.gd` draws the stationary track and infield. `game/field.gd` draws cars, pickups, trails, ghost and debris.
 - `game/main.gd` coordinates touch, the camera, race states, awards and the circuit.
 - `game/garage.gd` manages local builds, upgrades and the profile backup.
+- `game/market.gd` runs the Touchlist economy, rivals, trades and bets. `game/dealer.gd` handles its taps and `game/market_view.gd` draws its screens.
 - `game/interface.gd` lays out menus and driving controls using the drawing helpers in `game/canvas.gd`.

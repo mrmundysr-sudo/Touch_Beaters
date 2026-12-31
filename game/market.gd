@@ -40,7 +40,12 @@ func ad(uid):
 
 func stock():
 	while ads("car").size()<CAR_ADS:p.market.ads.append(car_ad())
-	while ads("part").size()<PART_ADS:p.market.ads.append(part_ad())
+	while ads("part").size()<PART_ADS:
+		var a = part_ad()
+		for i in 8:
+			if ads("part").filter(func(b):return b.id==a.id).is_empty():break
+			a=part_ad()
+		p.market.ads.append(a)
 
 func new_part(id="",low=28,high=97):
 	if id=="":
@@ -289,7 +294,7 @@ func sell_mine():
 			p.market.mine.erase(a)
 			p.cash+=int(a.price)
 			p.flips+=1
-			news("SOLD! YOUR %s   +$%d"%[item_name(a),a.price])
+			news("SOLD! YOUR %s   +$%d"%[nick(item_name(a)),a.price])
 			if a.kind=="car":shop.remove_car(a.id)
 
 func rivals_shop():
@@ -309,6 +314,10 @@ func rivals_shop():
 	for who in shop.cast:
 		var r = shop.rival(who.id)
 		while r.shelf.size()<2:r.shelf.append(new_part("",45,95))
+
+# "your LAND YACHT" reads better than "your THE LAND YACHT".
+func nick(name):
+	return name.trim_prefix("THE ")
 
 func item_name(a):
 	return shop.cars[shop.index_of(a.id)].name if a.kind=="car" else shop.parts[a.id].name
@@ -430,7 +439,10 @@ func write_mail():
 		m.pink=rng.randf()<0.25 and p.owned.size()>1 and not p.owned.has(r.car)
 		m.stake=0 if m.pink else [50,100,150,250][mini(3,rng.randi()%4)]
 	else:
-		var a = any(mine)
+		# Nobody bothers writing unless they can make a respectable offer.
+		var fits = mine.filter(func(x):return value(x)*0.8<=r.cash)
+		if fits.is_empty():return
+		var a = any(fits)
 		m.want=a.uid
 		var worth = value(a)
 		if a.kind=="part" and roll<0.72:
@@ -490,7 +502,7 @@ func close_duel(won):
 		r.car=lost.id
 		delist(lost.id)
 		shop.remove_car(lost.id)
-		say="%s DROVE HOME IN YOUR %s"%[c.short,lost.name]
+		say="%s DROVE HOME IN YOUR %s"%[c.short,nick(lost.name)]
 	else:
 		r.cash=int(r.cash)+int(m.stake)
 		say="%s KEEPS YOUR $%d"%[c.short,m.stake]

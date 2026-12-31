@@ -34,7 +34,6 @@ func open(state):
 
 func back():
 	var to = trail.pop_back() if not trail.is_empty() else "home"
-	if to=="touchlist" and market.p.hero=="":to="home"
 	g.set_state(to)
 
 func open_cast(then=""):

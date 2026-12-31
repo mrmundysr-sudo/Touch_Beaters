@@ -341,6 +341,7 @@ func test_market():
 	g.profile.cash=5000
 	verify(mk.propose("dot",null,them[0],3000)==1 and g.shelf_part(them[0].uid)!=null,"buy a part from a rival")
 	var ride=g.rival("rosa").car
+	g.profile.cash=9000
 	verify(mk.propose("rosa",{"kind":"car","id":"jar","uid":"jar"},{"kind":"car","id":ride,"uid":ride},2500)==1,"trade cars")
 	verify(g.profile.owned.has(ride) and not g.profile.owned.has("jar") and g.rival("rosa").car=="jar","cars change hands")
 	verify(g.rival_entry("rosa").id=="jar" and g.rival_entry("rosa").number=="33","rival races the traded car in their colors")
@@ -511,7 +512,9 @@ func run():
 	test_old_save()
 	app.profile.bombs=99
 	app.action("pick2")
+	app.profile.garage.suit.enabled=true
 	app.garage.select_car(2)
+	app.profile.help_seen=false
 	test_flow()
 	print("Failures ",failures)
 	app.queue_free()

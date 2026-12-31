@@ -81,6 +81,8 @@ func run():
 	app.action("m_tab:4")
 	await photo("touch_mail")
 	app.back()
+	app.set_state("home")
+	await photo("home_driver")
 	for id in ["stepside","shortbus","woody","cab","cone","hearse","mullet","buggy","cruiser","widow"]:
 		app.garage.add_car(id,{"faults":[],"parts":{}})
 	app.garage_page=1
@@ -133,6 +135,14 @@ func run():
 	app.set_state("result")
 	await photo("cup")
 	app.set_state("events")
+	app.start_duel({"uid":"q","who":"ivo","kind":"duel","want":"","give":"","cash":0,"pink":false,"stake":100,"track":1,"life":3})
+	app.countdown=2.0
+	await photo("duel_grid")
+	app.countdown=0
+	while app.state=="race" and app.heat.time<65:app.race_tick(1.0/60)
+	app.set_state("result")
+	await photo("duel_result")
+	app.action("go")
 	app.action("solo")
 	app.start_heat()
 	app.countdown=0
