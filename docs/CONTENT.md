@@ -13,8 +13,10 @@ Use the same path and image format to replace an asset. Leave its Godot import m
 | `art/cars/card0.webp` through `card4.webp` | Square garage portraits, roughly 512 px. Leave space for the number at top left. |
 | `art/cars/card5.webp` | Golden Piston artwork for the winner. This file is reserved. |
 | `art/cars/roof0.webp` through `roof4.webp` | Transparent, tightly cropped overhead bodies. Point the nose up and center the car. Keep its proportions. Aim for 350–480 px high for the lineup. Enable mipmaps. |
-| `art/towns/view0.webp` through `view4.webp` | Panoramic town illustrations. The same file appears in race selection and on the horizon. |
+| `art/towns/view0.webp` through `view12.webp` | Panoramic town illustrations. The same file appears in race selection and on the horizon. |
 | `art/props/sheet.webp` | Transparent square atlas with a 4 by 4 grid in row order, indexed from zero |
+| `art/props/tour.webp` | Transparent 4 by 4 atlas with two town props per new stop, indexed 16 to 31 |
+| `art/market/steel.webp` | 2 by 2 sheet with the three armor kits and a welding helmet |
 | `audio/clay.ogg` | Looping stereo garage and track music. Keep headroom for the engine and impacts. |
 
 The atlas rows are summer tree, pines, maple and cactus in row one. Row two contains the fair tent, water tower, granite and mesa. Row three contains the camper, crowd, headframe and barn. Row four contains lights, tires, azaleas and a peanut mascot.
@@ -40,7 +42,9 @@ The editor renders two textures when the driver changes the paint or number. Aft
 
 ### Bomb balance
 
-The garage stores the shared stock, caps purchases at 99 and charges in-game cash. `game/heat.gd` defines the radius, cooldown, stun duration and random pickup placement. Each third of a lap gets a pickup that moves when collected or expired. A separate random stream keeps the driving simulation unchanged when nobody detonates a bomb.
+The garage stores the shared stock, caps purchases at 99 and charges in-game cash. `game/heat.gd` defines the radius, cooldown, stun duration and random pickup placement. Each half of a lap gets one shared charge. It moves 6.5 to 10 seconds after collection or expiry. The nearest eligible car wins a contested pickup. A rival holds one at a time, signals an attack with a fuse, then checks range again. During recovery a driver gets another 1.65 seconds of blast immunity. Ghost Run skips bomb simulation.
+
+The kit table in `game/armor.gd` controls mass, drag, mitigation and wear. The heat holds the garage plate dictionary by reference. A blast marks it dirty so `main.gd` saves the new condition before the result. Drivers may have `weld`, `wear` or `recover` multipliers. Prices are rounded to the nearest $5.
 
 ## Add a driver, part, problem or seller
 
@@ -56,10 +60,10 @@ A car added to `data/cars.json` shows up on Touchlist by itself. Set `gain` in `
 
 1. Append a track in `data/tracks.json`. Give it an ID and panorama stem. Set the short labels, color palette, sign copy and one-line driving tip.
 2. Place points along the centerline in travel order on a 1280 by 720 canvas. The first point is the finish stripe. The normal grid spans 110 units behind the line. Leave that space clear. The curve closes automatically. Avoid duplicating the first point. Leave clearance above the lower controls at y=606 and below the instrument panel at y=75.
-3. Start with a width of 120. Allow one width between unrelated sections, except at deliberate intersections. The Dothan track uses its own crossing opening and contact check centered on (640, 350). See `arena.gd` and `heat.gd` before adding another crossing.
+3. Start with a width of 120. Allow one width between unrelated sections, except at deliberate intersections. Add an array of [x, y] entries in `crossings` for deliberate intersections. Trace the center twice in the route. The road helper opens the rails, clears pickups and recognizes hits on either branch. Set `night` to true for headlights.
 4. Place jumps at fractions of a lap. Set mud and cans as pairs of lap fraction and signed offset from center. Positive offsets move to the driver's right. Prop entries give the atlas index, center x, center y and size. Board coordinates are the center of the infield sign. The grass array lists repeated decoration indices.
-5. Set a bounty description, a numeric goal and a matching counter from the heat model. Existing counters include hits, landings, cross_hits, slide in seconds, shots and bottles. The circuit uses catalog order. Update the five-town labels in `game/interface.gd` for a longer tour.
-6. Reimport, run the simulation and check both camera modes. Review every jump, pickup and sign from the driver's perspective. For a reshaped course use a new ID to prevent obsolete ghost paths from appearing.
+5. Set a bounty description, a numeric goal and a matching counter from the heat model. Existing counters include hits, landings, cross_hits, slide in seconds, shots and bottles. The circuit uses catalog order. New tours snapshot the catalog length. Add exactly two consecutive drivers in cast order per track. The driver picker shows five towns per page. Map a track ID to a part ID in `LOCAL_PARTS` for a featured local listing.
+6. Keep the expected roster total in `tests/gameplay.gd` up to date. Reimport, run the simulation and check both camera modes. Review every jump, pickup and sign from the driver's perspective. For a reshaped course use a new ID to prevent obsolete ghost paths from appearing.
 
 ## Where gameplay lives
 
@@ -68,5 +72,5 @@ A car added to `data/cars.json` shows up on Touchlist by itself. Set `gain` in `
 - `game/arena.gd` draws the stationary track and infield. `game/field.gd` draws cars, pickups, trails, ghost and debris.
 - `game/main.gd` coordinates touch, the camera, race states, awards and the circuit.
 - `game/garage.gd` manages local builds, upgrades and the profile backup.
-- `game/market.gd` runs the Touchlist economy, rivals, trades and bets. `game/dealer.gd` handles its taps and `game/market_view.gd` draws its screens.
+- `game/market.gd` runs the Touchlist economy, watch list, rivals, trades and bets. The dealer separates an offer preview from the committed wager. Compare driver IDs in finish order for a five-car side bet. `game/dealer.gd` handles its taps and `game/market_view.gd` draws its screens.
 - `game/interface.gd` lays out menus and driving controls using the drawing helpers in `game/canvas.gd`.

@@ -2,21 +2,35 @@
 
 ![A battered turquoise coupe and a mud-covered 4x4 in the sunset](art/title.webp)
 
-**Built cheap. Driven hard.** A dirt racing game about cheap cars and worse deals from Mundy Morning Studios, made in Godot 4.7.2. Pick a driver, pick a ride in the Boneyard and take it from Valdosta to Grand Junction. Five cars are yours on the first launch. Ten more come and go on Touchlist.
+**Built cheap. Driven hard.** A dirt racing game about cheap cars and worse deals from Mundy Morning Studios, made in Godot 4.7.2. Pick a driver, pick a ride in the Boneyard and take it from Valdosta to Baton Rouge. Five cars are yours on the first launch. Ten more come and go on Touchlist.
 
 ## Your first heat
 
-Open **Garage → View Lineup** to compare your race bodies at the same scale. Toggle **Lights** to see the twin lamps on #71 and the pop-ups on #82. Tap a car for its portrait, ad and upgrades. During a circuit you can still inspect the lineup, but the driver stays with the same car for all five stops.
+Open **Garage → View Lineup** to compare your race bodies at the same scale. Toggle **Lights** to see the twin lamps on #71 and the pop-ups on #82. Tap a car for its portrait, ad and upgrades. During a circuit you can still inspect the lineup, but the driver stays with the same car for all 13 stops.
 
 Tap **Let's Race → Quick Race → Start Race**. The gold ring follows your car. Gas is automatic. Tap the arrows to turn relative to the driver's seat. In particular, a left turn points up when your car is moving right. Release to let the default assist help with the bend.
 
 - Tap **Boost** when the countdown turns gold for a free launch. During a race, one full bar buys a burst. Hit rivals, collect lightning bolts, land jumps or hold a slide to recharge.
 - Hold **Drift** to scrub speed and rotate into a bend. Release before accelerating out. A muddy patch will steal speed.
 - Start with two bombs. Collect the purple pickups or visit **Garage → Bombs** to buy more for $25 each. You can carry 99 across all cars. **Max** selects the most you can afford and carry. Check the total, then tap **Buy**.
-- Tap **Blast** or press **B** when the button turns purple. Rivals within about three car lengths lose power for 1.2 seconds. You can still bump them. Blasts take 4.5 seconds to recharge. Tapping without a target costs nothing. Ghost Run has no bombs.
+- Tap **Blast** or press **B** when the button turns purple. Rivals within about three car lengths lose power for up to 1.2 seconds. You can still bump them. Blasts take 4.5 seconds to recharge. Tapping without a target costs nothing. Ghost Run has no bombs.
 - A hit transfers momentum. Steel helps hold your line, tires improve bite and the hot cam raises top speed. Spend winnings at the pit stop between heats. Upgrades stay with that chassis.
 - Tap **Close** to follow the pack with a minimap. Tap **Wide** for the whole track. You can turn off steering assist or change the pace in Options.
 - Desktop controls use A and D or the arrow keys, Down or S to drift, Space for boost, C for the camera, P or Escape to pause and Enter to advance.
+
+## When the other guy has a bomb
+
+Two purple pickups circulate on each track. Everyone can grab them. A loaded rival carries a fuse icon above the roof. A red ring means they're about to fire. Boost clear, or tap **Blast** first to interrupt. A rival who misses keeps the charge. There’s a short grace period after every hit so you can get moving again.
+
+Visit **Garage → Weld Shop** for scrap steel. Tap a kit to see the rails on the car and check the numbers. Then tap **Weld On**. The figures below are for fresh plates without a driver perk.
+
+| Kit | Price | Weight | Top speed lost | Blast blocked | Time stalled | Wear per hit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fridge doors | $95 | 55 lb | 1.5 mph | 34% | 0.79 s | 32 points |
+| Road barriers | $185 | 110 lb | 3.0 mph | 52% | 0.58 s | 24 points |
+| Tugboat hull | $320 | 180 lb | 5.2 mph | 70% | 0.36 s | 18 points |
+
+The steel gauge shows condition. A fresh set softens the jolt, saves momentum and gets the engine back sooner. Worn steel blocks less and weighs just as much. Two patch jobs can bring a set back to 85% and then 70%. Replace a ruined set or cut it off for free by selecting **Bare Metal**.
 
 ## Touchlist
 
@@ -25,12 +39,23 @@ Open **Touchlist** from the home screen, the garage or the results. It works ent
 - **Cars.** Six ads at a time, drawn from every chassis in the game. Condition runs from RUNS GREAT to YARD ART. The seller lists known problems and what each costs to fix, and may leave some out. **Kick the Tires** costs $15, reveals the rest and knocks most of the bill off the price.
 - **Haggling.** Make a polite, cheeky or lowball offer. Sellers have their own limits and dig in after two tries. A refused lowball can make the ad vanish. Ads that sit get cheaper.
 - **Buying a second copy** of a car you own strips it for two parts.
-- **Parts.** Engines, gearboxes, tires, shocks, nitro and bumpers, 31 in all. Each has a percentage left in it. Worn parts do less and cost less.
+- **Parts.** Engines, gearboxes, tires, shocks, nitro and bumpers, 39 in all. Each has a percentage left in it. Worn parts do less and cost less.
 - **Sell.** Post an ad at a quick, fair or dreamer price and see if it sells after a race, or scrap it on the spot for 40 percent. You always keep one car, and a Circuit car can't be sold mid-tour.
 - **Trade.** Put a part or car on the table with any rival, add or ask for cash, or tap **What Would It Take?** Rivals have wallets, moods and favorite parts. Whatever you trade them, they race.
-- **Mail.** Rivals write with offers and call-outs. A grudge match is one on one for cash or pink slips. Leaving a grudge match forfeits it. An interrupted app refunds the bet.
+- **Watch List.** Tap **Watch This Model** on a listing. The list shows the cheapest current ad for each watched car or part. Check the ticker for new arrivals and price cuts. A watch stays active when the ad sells.
+- **Mail.** Rivals write with trade offers and call-outs. Review the terms, then confirm the race. Offers expire as the nights go by.
 
 Fit parts and make repairs at **Garage → Workbench**. Parts move between cars. The three Junkyard Parts upgrades stay with their chassis. Fitted parts lose a little condition each race and never break. Outlaw pace pays 25 percent bigger purses.
+
+## Call somebody out
+
+Tap a face on the Quick Race grid to put a side bet on a five-car heat. Finish ahead of that driver and the stake is yours, even if somebody else wins the race. Look for your rival's purple name during the heat.
+
+**Touchlist → Challenge** starts with a one-on-one grudge match. Tap the race format under the portrait to switch. Pick any rival and any course. Use the arrows to offer in-game cash, select one spare part from each shelf, or risk pink slips. Zero cash races are for bragging rights. A more valuable offer, a favorite part or home turf can change a driver's mind. The win-loss record follows each rivalry.
+
+Tap **Send Challenge** to get an answer. If they accept, tap the gold race button to commit. Changing the terms cancels their answer. The winner keeps both stakes. Parts retain their condition. A car changes hands with its tune, plates, faults and installed parts. Your last car, a listed car and an active circuit car are protected. You need room on your shelf for a prize part and an unowned model for pink slips.
+
+Leaving a wagered race forfeits the stake. If the app is interrupted, the next launch refunds the cash held for a pending bet. Cars and parts stay with their owners until the result. Bomb use and plate wear save when they happen.
 
 ## The drivers
 
@@ -46,10 +71,26 @@ Fit parts and make repairs at **Garage → Workbench**. Parts move between cars.
 | Barre | June Beaulieu, granite trucker | Drifting fills boost 50% faster |
 | Grand Junction | Dusty Rosa Vega, river guide | More grip, less trouble with mud |
 | Grand Junction | Professor Zeke Okafor, dinosaur digger | Longer boosts |
+| Myrtle Beach | Sal Brine, mini golf greenskeeper | Less mud drag. Slides pay 25% more boost. |
+| Myrtle Beach | Shelly Wade, boardwalk photo booth | 12% quicker acceleration under power. |
+| Raleigh | Dev Patel, bike messenger | Extra bite and a quicker launch. |
+| Raleigh | Agnes Booker, bookmobile librarian | 15% off repairs and a break on offers. |
+| Pigeon Forge | Stacks Dobbs, pancake cook | More shove and boost on landing. |
+| Pigeon Forge | Della Keys, dinner show pianist | Longer boosts and 22% more from slides. |
+| Roanoke | Kit Mori, railyard welder | 25% off new plates and patch jobs. |
+| Roanoke | Boone Watts, locomotive engineer | More shove. Bumps earn 18% more boost. |
+| Morgantown | Chip Hollis, intramural referee | Quicker launch. More boost on landing. |
+| Morgantown | Opal Slate, mine electrician | Steel takes 30% less wear from blasts. |
+| Natchez | Queenie Bell, river bluff tour guide | 7% more purse money. Easier haggling. |
+| Natchez | Cap'n Red Finch, paddleboat skipper | Cuts three quarters of the mud slowdown. |
+| Hot Springs | Gus Lather, bathhouse attendant | Recover 18% faster after a bomb hit. |
+| Hot Springs | Penny Dew, bingo caller | Lower offers stick. Repairs cost 10% less. |
+| Baton Rouge | Brass Landry, parade bandleader | Bumps earn 15% more. Longer boost. |
+| Baton Rouge | Roux Thibodeaux, shrimp boat captain | Less mud drag. Plates wear 18% slower. |
 
-The nine you don't pick are your rivals. Both locals race at every Quick Race stop. Rivals shop the same ads, so their cars improve as yours do. Change drivers from the home screen between tours.
+The other 25 drivers are your rivals. The locals join Quick Race at their own stops. A circuit keeps the same field to score the championship. Rivals shop the same ads, so their cars improve as yours do. Change drivers from the home screen between tours.
 
-## A Saturday night circuit
+## The 13-stop circuit
 
 | Stop | Race | One-time $200 bounty |
 | --- | --- | --- |
@@ -58,12 +99,22 @@ The nine you don't pick are your rivals. Both locals race at every Quick Race st
 | Dothan, AL | Peanut Panic, a fairground figure eight | Trade paint in the crossing |
 | Barre, VT | Granite Cut, quarry switchbacks | Accumulate a second of drift |
 | Grand Junction, CO | Red Rock Run, desert jumps | Fire five boosts |
+| Myrtle Beach, SC | Pier Pressure, fishhook | Collect 5 lightning bolts |
+| Raleigh, NC | Acorn Alley, clockwise | Slide for 1.5 seconds total |
+| Pigeon Forge, TN | Syrup Summit, four ramps | Land 9 jumps |
+| Roanoke, VA | Star City Switch, rail crossing | Tag a rival at the crossing |
+| Morgantown, WV | The Long Grade, dogleg | Boost 6 times |
+| Natchez, MS | Paddlewheel Bend, levee | Collect 6 lightning bolts |
+| Hot Springs, AR | Bathhouse Boil, the big dip | Swap paint 10 times |
+| Baton Rouge, LA | Bayou Braid, double crossing | Make 2 crossing hits |
 
-The towns inspire fictional courses. A circuit awards 10, 7, 5, 3 and 1 point in finishing order. Cars still racing when you finish are ranked by distance. Most points wins the Golden Piston and $500. Rivals carry their points under their own names. Ties go to the driver with more wins, then the better finish in the last heat. The game saves between rounds. Resetting a circuit keeps parts, cash and records. Ghost Run is a one-lap time trial against your own best drive for that town and chassis.
+Finishing a competitive heat at each of the eight new stops brings a local special to the parts board. Look for Pier Cart Floats, Oak City Express, Coaster Coils, Railyard Coupler, Hill Climb V8, Riverboat Steam, Bathhouse Bounce and Levee Screamer in tour order.
+
+The towns inspire fictional courses. A tour saved before 0.3.0 finishes at its original fifth stop. New circuits run all 13. A circuit awards 10, 7, 5, 3 and 1 point in finishing order. Cars still racing when you finish are ranked by distance. Most points wins the Golden Piston and $500. Rivals carry their points under their own names. Ties go to the driver with more wins, then the better finish in the last heat. The game saves between rounds. Resetting a circuit keeps parts, cash and records. Ghost Run is a one-lap time trial against your own best drive for that town and chassis.
 
 ## Bring a car from home
 
-Select a chassis in **Garage → Build My Car**. Type a number from one to three digits, including leading zeros, or tap + and −. Pick a swatch or drag hue, saturation and brightness. The door and roof update as you edit. Tap **Save My Car** to keep your changes. During a race, choose **Pause → Paint & Number → Save & Race** to return to the same spot. Cancel with the back arrow.
+Select a chassis in **Garage → Build My Car**. Type a number from one to three digits, including leading zeros, or tap + and −. Pick a swatch or drag hue, saturation and brightness. Cycle through twin stripes, checkers or slashes with the stripe button. Change the accent with **Trim Color**. The door and roof update as you edit. Tap **Save My Car** to keep your changes. During a race, choose **Pause → Paint & Number → Save & Race** to return to the same spot. Cancel with the back arrow.
 
 Each saved car can appear in the lineup, including when a rival drives it. Choose **Use Stock** to put its factory paint and number back. **Use Mine** restores your build.
 
@@ -86,7 +137,7 @@ The Android preset targets ARM64. The workflow also generates a separate x86_64 
 
 The iOS preset exports an Xcode project. The iOS workflow compiles and packages a device IPA without distribution signing. For a physical device, set an authorized team in Xcode, choose the correct provisioning profile and sign the app. The team string in the preset is a placeholder. The Godot 4.7.2 simulator library in this release contains x86_64 objects. The iPhone build uses ARM64.
 
-The gameplay suite runs 225 scripted three-lap heats across all fifteen cars, courses and difficulty levels. It also exercises contact, airborne separation, crossing continuity, multi-touch input, custom car saving, upgrade prices, five-stop standings, ghost replay, Touchlist deals, trades, grudge matches and saves from 0.1. Use the shell runner for an isolated save directory. For screen checks on a desktop with a display, run the following from the project root with a fresh profile.
+The gameplay suite runs 585 scripted three-lap heats across all 15 cars, 13 tracks and three difficulty levels. It also exercises contact, airborne separation, crossing continuity, multi-touch input, custom car saving, upgrade prices, 13-stop standings, rival bomb use, plate wear, patching, replacement, relative finish order for bets, ghost replay, Touchlist deals, trades, grudge matches and saves from 0.1. Use the shell runner for an isolated save directory. For screen checks on a desktop with a display, run the following from the project root with a fresh profile.
 
 ```sh
 mkdir -p build/captures
