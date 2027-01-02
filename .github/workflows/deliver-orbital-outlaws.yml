@@ -1,0 +1,46 @@
+name: Deliver original Beaters Orbital Outlaws APK
+on:
+  push:
+    branches: ["delivery/orbital-outlaws-0.4.0"]
+    paths: [".github/workflows/deliver-orbital-outlaws.yml"]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 53268048779
+          github-token: ${{ github.token }}
+          name: Touch-Beaters-Playtest
+          path: incoming
+      - name: Verify and deliver original side-by-side playtest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          apk=Touch-Beaters-0.4.0-Playtest-arm64.apk
+          cp "incoming/$apk" "$apk"
+          test "$(stat -c %s "$apk")" = 80611857
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1 | xargs dirname)
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt" dump badging "$apk" | tee badging.txt
+          grep -q "package: name='com.mundymorningstudios.touchbeaters.orbital' versionCode='7' versionName='0.4.0'" badging.txt
+          unzip -tq "$apk"
+          unzip -Z1 "$apk" | grep '^lib/arm64-v8a/'
+          sha256sum "$apk" | tee "$apk.sha256"
+          stat -c '%s bytes' "$apk"
+          tag=test-0.4.0-orbital-build7
+          gh release create "$tag" "$apk" "$apk.sha256" --draft --target 5e36d580e903f22ea1a1c78295fb43a116aa7e29 --title 'Touch Beaters 0.4.0 (build 7) — Orbital Outlaws playtest' --notes 'Original side-by-side ARM64 Android QA artifact, build run 53268048779. Installs as Beaters Orbital alongside your regular Touch Beaters installation. Private test only.'
+          gh release view "$tag" --json isDraft,assets,url | tee release.json
+          jq -e '.isDraft == true' release.json
+          mkdir verified
+          gh release download "$tag" --pattern "$apk" --dir verified
+          cmp "$apk" "verified/$apk"
+          sha256sum "verified/$apk"
+          echo 'Authenticated download verified byte-for-byte.'
