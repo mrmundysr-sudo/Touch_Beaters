@@ -135,3 +135,51 @@ func draw_plates(car,at:Vector2,zoom:float,plate):
 				draw_circle(bolt,zoom,INK)
 				draw_circle(bolt,zoom*0.6,PAPER)
 		if plate.hp<=30:line(x,y+h*0.29,x+thick,y+h*0.71,INK,zoom)
+
+# Enamel panels and a battered brass transmitter. Local origin is the hub.
+func satellite(at:Vector2,angle:float,zoom:float):
+	draw_set_transform(at,angle,Vector2.ONE*zoom)
+	box(-42,-4,84,8,INK)
+	box(-41,-2,82,3,PAPER)
+	for side in [-1,1]:
+		var x=side*33-16
+		box(x-2,-17,36,34,INK)
+		box(x,-15,32,30,TEAL)
+		for i in 4:
+			for j in 3:box(x+1+8*i,-14+10*j,7,9,SLATE if i+j<4 else Color("346383"))
+		box(x,-15,32,2,PAPER)
+	box(-14,-17,28,33,INK)
+	box(-11,-15,22,27,GOLD)
+	box(-10,-13,16,23,RED)
+	box(-8,-12,4,21,PAPER)
+	line(0,-14,0,-26,INK,4)
+	draw_circle(Vector2(0,-25),4,RED)
+	draw_arc(Vector2(0,26),16,PI+0.25,TAU-0.25,16,INK,10,true)
+	draw_arc(Vector2(0,26),16,PI+0.25,TAU-0.25,16,PAPER,5,true)
+	line(0,14,0,26,INK,4)
+	draw_circle(Vector2(0,25),3.5,TEAL)
+	draw_set_transform(Vector2.ZERO)
+
+func missile_icon(at:Vector2,angle:float,zoom:float,flame:float=0.0):
+	draw_set_transform(at,angle,Vector2.ONE*zoom)
+	if flame>0:
+		line(-13,0,-18-17*flame,0,RED,8)
+		line(-13,0,-16-14*flame,0,GOLD,5)
+		line(-13,0,-14-10*flame,0,WHITE,2)
+	var shape=PackedVector2Array([Vector2(-15,-10),Vector2(-5,-5),Vector2(10,-5),Vector2(20,0),Vector2(10,5),Vector2(-5,5),Vector2(-15,10),Vector2(-13,0),Vector2(-15,-10)])
+	draw_colored_polygon(shape,RED)
+	draw_polyline(shape,INK,2.6,true)
+	box(-10,-4,19,8,PAPER)
+	box(-9,2,18,2,FADE)
+	box(-5,-4,4,8,INK)
+	box(4,-4,3,8,RED)
+	draw_set_transform(Vector2.ZERO)
+
+func crosshair(at:Vector2,radius:float,spin:float):
+	for i in 4:
+		var a=i*PI/2+spin
+		var spoke=Vector2.from_angle(a)
+		draw_arc(at,radius,a-0.55,a+0.55,12,INK,6,true)
+		draw_arc(at,radius,a-0.55,a+0.55,12,RED,3,true)
+		draw_line(at+spoke*(radius-6),at+spoke*(radius+6),INK,5,true)
+		draw_line(at+spoke*(radius-6),at+spoke*(radius+6),WHITE,2,true)

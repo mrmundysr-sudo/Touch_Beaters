@@ -1,7 +1,7 @@
 name: Test Touch Beaters
 on:
   push:
-    branches: [touchlist]
+    branches: [touchlist, codex/orbital-outlaws]
   pull_request:
   workflow_dispatch:
 
@@ -15,7 +15,7 @@ permissions:
 jobs:
   tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 22
     env:
       GODOT_VERSION: 4.7.2
     steps:
@@ -33,7 +33,7 @@ jobs:
           chmod +x godot
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb libgl1-mesa-dri >/dev/null
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri ffmpeg >/dev/null
       - name: Import and parse
         run: |
           godot --headless --import 2>&1 | tee import.log
@@ -44,14 +44,22 @@ jobs:
           mkdir -p build/captures
           XDG_DATA_HOME="$PWD/build/qa" CAPTURE_PATH="$PWD/build/captures" LIBGL_ALWAYS_SOFTWARE=1 timeout 400 \
             xvfb-run -a -s '-screen 0 1600x900x24' godot --audio-driver Dummy --resolution 1560x720 --script tests/screens.gd -- --smoke 2>&1 | tee screens.log
-          ! grep -E 'SCRIPT ERROR|Parse Error' screens.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|Satellite smoke run missed' screens.log
       - name: Capture on a 16 by 9 phone
         if: always()
         run: |
-          mkdir -p build/captures/wide
+          mkdir -p build/captures/wide build/clip
+          export CLIP_PATH="$PWD/build/clip"
           XDG_DATA_HOME="$PWD/build/qa2" CAPTURE_PATH="$PWD/build/captures/wide" LIBGL_ALWAYS_SOFTWARE=1 timeout 400 \
             xvfb-run -a -s '-screen 0 1600x900x24' godot --audio-driver Dummy --resolution 1280x720 --script tests/screens.gd -- --smoke 2>&1 | tee screens.log
-          ! grep -E 'SCRIPT ERROR|Parse Error' screens.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|Satellite smoke run missed' screens.log
+      - name: Encode the satellite action from the test heat
+        run: |
+          ffmpeg -loglevel error -framerate 20 -i build/clip/frame%03d.jpg -pix_fmt yuv420p -vcodec libx264 -crf 17 -movflags +faststart build/Touch-Beaters-0.4.0.mp4
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Satellite-gameplay
+          path: build/Touch-Beaters-0.4.0.mp4
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -61,5 +69,5 @@ jobs:
         run: godot --headless --script tests/sim.gd
       - name: Gameplay, Touchlist and save tests
         run: |
-          timeout 500 bash tests/verify.sh 2>&1 | tee verify.log
+          timeout 900 bash tests/verify.sh 2>&1 | tee verify.log
           ! grep -E 'SCRIPT ERROR' verify.log

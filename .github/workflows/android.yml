@@ -1,7 +1,7 @@
 name: Build Touch Beaters APK
 on:
   push:
-    branches: [main, codex/touch-beaters, grok/full-night]
+    branches: [main, codex/touch-beaters, grok/full-night, codex/orbital-outlaws]
     paths: ['game/**', 'art/**', 'data/**', 'fonts/**', 'audio/**', '*.tscn', 'project.godot', 'export_presets.cfg', '.github/workflows/android.yml', 'tests/android_smoke.sh']
   workflow_dispatch:
 

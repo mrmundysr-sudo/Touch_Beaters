@@ -4,8 +4,10 @@ const PAINTS = ["24dcd0","ff652d","eebe2a","b9ec48","ee478b","9b82ff","479afe","
 const SaveFile = "user://profile.json"
 const BOMB_LIMIT = preload("res://game/heat.gd").BOMB_LIMIT
 const BOMB_PRICE = 25
+const MISSILE_PRICE = 110
+const MISSILE_LIMIT = preload("res://game/heat.gd").MISSILE_LIMIT
 const DEFAULTS = {
-	"cash":0,"bombs":2,"bounties":{},"tunes":{},"driver":0,"track":0,"garage":{},"custom":false,
+	"cash":0,"bombs":2,"missiles":1,"bounties":{},"tunes":{},"driver":0,"track":0,"garage":{},"custom":false,
 	"music":true,"audio":true,"buzz":true,"assist":true,"difficulty":1,"zoom":false,
 	"best":{},"trophies":0,"starts":0,"wins":0,"hits":0,"cup":{},"help_seen":false,
 	"hero":"","owned":["boat","mule","suit","jar","wedge"],"rides":{},"shelf":[],"rivals":{},
@@ -62,6 +64,8 @@ func _init(read_save := true):
 	profile.driver = clampi(profile.driver,0,cars.size()-1)
 	repair_save()
 	profile.bombs = clampi(int(profile.bombs),0,BOMB_LIMIT)
+	profile.missiles = clampi(int(profile.missiles),0,MISSILE_LIMIT)
+	profile.difficulty=clampi(profile.difficulty,0,2)
 	profile.track = clampi(profile.track,0,tracks.size()-1)
 	var driver=profile.driver
 	var was_custom=profile.custom
@@ -406,6 +410,19 @@ func buy(i):
 	tune()[i] += 1
 	save()
 	return true
+
+func missile_capacity():
+	return maxi(0,mini(MISSILE_LIMIT-profile.missiles,int(profile.cash/MISSILE_PRICE)))
+
+func buy_missile():
+	if missile_capacity()<1:return false
+	profile.cash-=MISSILE_PRICE
+	profile.missiles+=1
+	save()
+	if save_failed:
+		profile.cash+=MISSILE_PRICE
+		profile.missiles-=1
+	return not save_failed
 
 func bomb_capacity():
 	return maxi(0,mini(BOMB_LIMIT-profile.bombs,int(profile.cash/BOMB_PRICE)))

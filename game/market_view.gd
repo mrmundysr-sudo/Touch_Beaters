@@ -16,6 +16,7 @@ func screens():
 	match g.state:
 		"touchlist":touchlist()
 		"listing":listing()
+		"catalog":catalog()
 		"workbench":workbench()
 		"cast":roster()
 		"weld":weld_shop()
@@ -83,9 +84,11 @@ func tile(a,x,y,sx,sy,on,key):
 
 func touchlist():
 	bg()
-	header("TOUCHLIST","AD NIGHT %d"%int(p.market.night),true)
+	header("TOUCHLIST","NIGHT %d"%int(p.market.night),true)
+	var head_room=minf(472.0,u-644)
+	button("m_catalog","CATALOG",m+319,29,head_room*0.43,52,TEAL,26)
 	var available=p.watch.filter(func(key):return mk.watch_deal(key)!=null).size()
-	button("m_watchlist","WATCH LIST"+("   %d / %d"%[available,p.watch.size()] if not p.watch.is_empty() else ""),m+316,29,minf(235.0,u-705),52,LILAC if available else SLATE,26)
+	button("m_watchlist","WATCH LIST"+("   %d / %d"%[available,p.watch.size()] if not p.watch.is_empty() else ""),m+335+head_room*0.43,29,head_room*0.57,52,LILAC if available else SLATE,26)
 	var tw=(u-50)/6.0
 	for i in 6:
 		var name=d.TABS[i]
@@ -161,6 +164,86 @@ func part_ads():
 		meter(x+96,y+113,cw-110,a.cond/100.0,cond_color(a.cond))
 		zone("m_ad:%d"%i,x,y,cw,134)
 	ticker(638)
+
+# The buyer's guide works even on a sold-out night. Tap a model to see
+# its factory setup, then jump straight to the least expensive matching ad.
+func catalog():
+	bg()
+	var car=d.catalog_slot<0
+	var items=d.catalog()
+	var at=d.focus/12
+	var pages=ceili(items.size()/12.0)
+	var selected=items[d.focus]
+	var a=mk.watch_deal(mk.watch_key(selected))
+	header("CATALOG","%d CARS   /   %d PARTS"%[shop.cars.size(),shop.parts.size()],true)
+	var tw=(u-72)/7.0
+	for i in 7:
+		var title="CARS" if i==0 else mk.copy.slot_names[i-1]
+		button("m_section:%d"%(i-1),title,m+3+i*(tw+12),121,tw,52,GOLD if d.catalog_slot==i-1 else SLATE,26)
+	var lw=u*0.555
+	var cw=(lw-20)/3.0
+	for i in range(at*12,mini(items.size(),at*12+12)):
+		var item=items[i]
+		var stock=shop.cars[shop.index_of(item.id)] if car else shop.parts[item.id]
+		var x=m+(i%3)*(cw+10)
+		var y=195+(i%12/3)*100
+		var on=d.focus==i
+		var posted=mk.watch_deal(mk.watch_key(item))
+		box(x,y,cw,90,GOLD if on else DARK)
+		var edge=minf(80,cw*0.41)
+		picture(item,x+5,y+45-edge/2,edge)
+		var tx=x+edge+11
+		var width=cw-edge-17
+		var ink=INK if on else WHITE
+		var tint=INK if on else TEAL
+		label(("#"+stock.number if car else "$%d"%stock.price),tx,y+19,20,ink,Head,0,width)
+		label(stock.name,tx,y+45,24,ink,Big,0,width)
+		var tag="ON SALE" if posted!=null else "WATCHING" if mk.watched(item) else "OWNED" if car and p.owned.has(stock.id) else "NO AD"
+		label(tag,tx,y+71,18,tint if posted!=null or on or mk.watched(item) else FADE,Head,0,width)
+		if mk.watched(item):box(x,y,5,90,LILAC)
+		zone("m_focus:%d"%i,x,y,cw,90)
+	if pages>1:
+		arrow("m_sheet:-1",m+7,613,74,58,true)
+		arrow("m_sheet:1",m+lw-80,613,74,58,false)
+		label("PAGE  %d / %d    •    NEWEST FIRST"%[at+1,pages],m+lw/2,641,24,PAPER,Head,1,lw-190)
+	else:label("FACTORY RATINGS   /   TAP A PART TO COMPARE",m+lw/2,639,22,FADE,Head,1,lw)
+	var x=m+lw+21
+	var rw=u-lw-21
+	var mid=x+rw/2
+	box(x,195,rw,393,DARK)
+	box(x,195,rw,4,RED)
+	label(mk.item_name(selected),x+15,230,42,PAPER,Big,0,rw-148)
+	var stock=shop.cars[shop.index_of(selected.id)] if car else shop.parts[selected.id]
+	slab(x+rw-112,210,98,40,GOLD,5)
+	label("$%d"%stock.price,x+rw-63,229,29,INK,Big,1,88)
+	if car:
+		var edge=minf(239,rw*0.53)
+		portrait(stock,x+18,271,edge)
+		var pos=Vector2(x+edge+(rw-edge)/2+5,382)
+		var zoom=minf(3.6,194.0/stock.race_size.y)
+		draw_body(stock,pos+Vector2(6,7),zoom,Color("060e15"))
+		draw_body(stock,pos,zoom)
+		label(stock.tag,mid,536,26,TEAL,Head,1,rw-17)
+		label("SPEED %d    /    GRIP %d    /    SHOVE %d"%[stock.speed,stock.bite,stock.mass],mid,565,22,PAPER,Head,1,rw-20)
+	else:
+		var size=minf(168,rw*0.37)
+		picture(selected,x+14,267,size)
+		var tx=x+size+30
+		var width=rw-size-46
+		label("AT 100% CONDITION",tx,284,20,TEAL,Head,0,width)
+		para(fx_text(selected),tx,321,width,24,PAPER,Head,27,3)
+		var stop=mk.LOCAL_PARTS.find_key(stock.id)
+		if stop!=null:
+			var town=shop.tracks.filter(func(t):return t.id==stop)[0].town
+			label("RACE IN "+town,tx,412,21,GOLD,Head,0,width)
+		para(stock.note,x+18,462,rw-36,26,PAPER,Pen,28,2)
+		var fitted=shop.ride(shop.base().id).parts.get(stock.slot)
+		label("FITTED   /   "+("STOCK" if fitted==null else shop.parts[fitted.id].name+"  %d%%"%fitted.cond),x+17,532,21,FADE,Head,0,rw-30)
+		if fitted!=null:label(fx_text(fitted),x+17,564,21,TEAL,Head,0,rw-30)
+	var bw=(rw-20)/(3 if car else 2)
+	button("m_pin","UNWATCH" if mk.watched(selected) else "+ WATCH",x+4,608,bw-4,66,LILAC if mk.watched(selected) else SLATE,25)
+	button("m_deal","AD  $%d"%a.price if a!=null else "NO AD",x+bw+11,608,bw-4,66,GOLD if a!=null else SLATE,26)
+	if car:button("m_preview","TEST LAP",x+2*bw+19,608,bw-4,66,TEAL,26)
 
 func watchlist():
 	bg()
@@ -251,14 +334,26 @@ func listing():
 		label("MAKE AN OFFER",rx,252,24,TEAL)
 		for i in 3:
 			var sx=(rw-20)/3.0
-			button("m_offer:%d"%i,"$%d"%snappedi(int(a.price*mk.OFFERS[i]),5),rx+i*(sx+10),272,sx,82,SLATE,31,["POLITE","CHEEKY","LOWBALL"][i])
+			button("m_offer:%d"%i,"$%d"%mk.offer_price(a,i),rx+i*(sx+10),272,sx,82,SLATE,31,["POLITE","CHEEKY","LOWBALL"][i])
 	if car:
 		if a.seen:
 			box(rx,382,rw,66,DARK)
 			label("INSPECTED. NO SURPRISES LEFT",rx+rw/2,415,24,TEAL,Head,1,rw-20)
 		else:button("m_inspect","KICK THE TIRES   $%d"%mk.INSPECT,rx,382,rw,66,TEAL,30)
-		para("Sellers forget to mention things. Looking first is cheaper than finding out." if not p.owned.has(a.id) else "You already own one. Buying this strips two parts to your shelf.",rx,478,rw,22,FADE,Head,26,4)
-	else:para("Buy it, then bolt it on at the Workbench. Two tries at haggling before a seller digs in.",rx,398,rw,22,FADE,Head,26,4)
+		button("m_drive","FREE TEST LAP",rx,470,rw,60,SLATE,28)
+		para("Test the stock car. Check for hidden problems before buying." if not p.owned.has(a.id) else "You own one. Buying this strips two parts for your shelf.",rx,556,rw,21,FADE,Head,23,3)
+	else:
+		var quote=mk.fit_quote(a)
+		if not quote.is_empty():
+			var swap=quote.old!=""
+			var confirming=quote==d.fit_offer
+			var title="TRADE & FIT" if swap else "BUY & FIT"
+			if confirming:title="CONFIRM"
+			button("m_fitdeal",title+"   $%d"%quote.cost,rx,389,rw,72,GOLD if confirming else TEAL,31)
+			var details="Trade the fitted part for $%d credit. It leaves your car for good."%quote.credit if swap else "Mount this part on your current car right away."
+			if mk.listed(quote.car):details="Pull your car ad before fitting a new part."
+			para(details,rx,492,rw,23,PAPER,Head,26,3)
+			para("Buy It sends a spare to your shelf instead.",rx,578,rw,20,FADE,Head,22,2)
 	ticker(638)
 
 # ---- selling -----------------------------------------------------------
@@ -278,7 +373,7 @@ func sell():
 	var rx=m+lw+26
 	var rw=w-m-rx
 	var a=d.item(list,d.pick)
-	box(rx,190,rw,303,DARK)
+	box(rx,190,rw,314,DARK)
 	if a!=null:
 		label(mk.item_name(a),rx+rw/2,216,31,GOLD,Big,1,rw-24)
 		label("WORTH ABOUT $%d"%mk.value(a),rx+rw/2,245,20,FADE,Head,1,rw-20)
@@ -286,9 +381,10 @@ func sell():
 			var sx=(rw-40)/3.0
 			button("m_step:%d"%i,"$%d"%mk.ask(a,i),rx+10+i*(sx+10),266,sx,78,GOLD if d.step==i else SLATE,28,["QUICK","FAIR","DREAMER"][i])
 		label("Sells after a race %d%% of the time"%roundi(mk.ODDS[d.step]*100),rx+rw/2,366,20,PAPER,Head,1,rw-20)
-		button("m_post","POST THE AD",rx+12,386,rw*0.56-14,60,TEAL,28)
-		button("m_scrap","SCRAP $%d"%mk.scrap_price(a),rx+rw*0.56+6,386,rw*0.44-18,60,SLATE,24)
-		label("Scrap pays right now",rx+rw/2,470,18,FADE,Head,1,rw-20)
+		button("m_post","POST THE AD",rx+12,382,rw*0.56-14,53,TEAL,28)
+		var confirm=d.scrap_uid==a.uid
+		button("m_scrap",("CONFIRM " if confirm else "SCRAP ")+"$%d"%mk.scrap_price(a),rx+rw*0.56+6,382,rw*0.44-18,53,RED if confirm else SLATE,24)
+		button("m_buyer","FIND A CASH BUYER",rx+12,450,rw-24,45,LILAC,24)
 	else:label("PICK SOMETHING",rx+rw/2,340,28,FADE,Big,1)
 	var ads=p.market.mine
 	label("YOUR ADS   %d / %d"%[ads.size(),mk.AD_LIMIT],m,521,24,PAPER,Big)

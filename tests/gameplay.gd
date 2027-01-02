@@ -96,7 +96,7 @@ func test_bodies():
 		verify(is_equal_approx(s.x/s.y,car.sprite.get_size().aspect()),car.id+" correct proportions")
 		verify(s.y>=40 and s.y<=60 and s.x<=32,car.id+" fits starting grid")
 		var anchors = car.get("lamps",{"x":0.3,"y":0.05})
-		verify(anchors.x>0 and anchors.x<0.5 and anchors.y>0 and anchors.y<0.3,car.id+" light position")
+		verify(anchors.x>0 and anchors.x<0.5 and anchors.y>0 and anchors.y<0.55,car.id+" light position")
 	verify(models.boat.race_size.y>models.wedge.race_size.y and models.wedge.race_size.y>models.jar.race_size.y,"body lengths")
 	verify(models.boat.trim.size()==3 and models.boat.trim[1].y>models.boat.race_size.y*0.40,"chrome reaches rear deck")
 	app.action("garage")

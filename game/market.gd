@@ -4,14 +4,14 @@ extends RefCounted
 # Nothing here touches the network.
 
 const Armor = preload("res://game/armor.gd")
-const LOCAL_PARTS={"pier":"t6","oak":"g6","coaster":"s6","star":"b6","grade":"e7","bluff":"n6","steam":"s7","bayou":"e8"}
+const LOCAL_PARTS={"azalea":"e9","copper":"n7","peanut":"g7","granite":"t7","mesa":"s8","pier":"t6","oak":"g6","coaster":"s6","star":"b6","grade":"e7","bluff":"n6","steam":"s7","bayou":"e8"}
 const CAR_ADS = 6
 const PART_ADS = 12
 const AD_LIMIT = 6
 const MAIL_LIMIT = 5
 const OFFERS = [0.90,0.78,0.62]
-const ASKING = [0.75,1.0,1.35]
-const ODDS = [0.90,0.55,0.20]
+const ASKING = [0.55,0.80,1.05]
+const ODDS = [0.86,0.48,0.14]
 const INSPECT = 15
 var shop
 var p
@@ -71,6 +71,20 @@ func stock(at=-1):
 				parts.sort_custom(func(a,b):return a.age>b.age)
 				p.market.ads.erase(parts.front())
 			p.market.ads.push_front(part_ad(local,at))
+	# One wanted ad can surface each night. Fill a vacant spot only, so
+	# another seller never loses a live ad and the local special survives.
+	if at>=0:
+		var wanted=p.watch.filter(func(k):return watch_deal(k)==null)
+		var first=rng.randi_range(0,maxi(0,wanted.size()-1))
+		for j in wanted.size():
+			var key=wanted[(first+j)%wanted.size()]
+			var id=key.get_slice(".",1)
+			if key.begins_with("car.") and shop.index_of(id)>=0 and ads("car").size()<CAR_ADS:
+				p.market.ads.push_front(car_ad(id))
+				break
+			if key.begins_with("part.") and shop.parts.has(id) and ads("part").size()<PART_ADS:
+				p.market.ads.push_front(part_ad(id))
+				break
 	while ads("car").size()<CAR_ADS:p.market.ads.append(car_ad())
 	while ads("part").size()<PART_ADS:
 		var a = part_ad()
@@ -146,13 +160,14 @@ func grade(a):
 # ---- buying ------------------------------------------------------------
 
 func reason(a):
+	if not is_same(ad(a.uid),a):return "THAT AD EXPIRED"
 	if p.cash<a.price:return "NEED $%d MORE"%(int(a.price)-p.cash)
 	if a.kind=="part" and p.shelf.size()>=shop.SHELF_LIMIT:return "YOUR SHELF IS FULL"
 	if a.kind=="car" and p.owned.has(a.id) and p.shelf.size()+2>shop.SHELF_LIMIT:return "NEED SHELF SPACE"
 	return ""
 
 func inspect(a):
-	if a.kind!="car" or a.seen or p.cash<INSPECT:return false
+	if not is_same(ad(a.uid),a) or a.kind!="car" or a.seen or p.cash<INSPECT:return false
 	p.cash-=INSPECT
 	a.seen=true
 	if not a.hidden.is_empty():
@@ -167,9 +182,13 @@ func inspect(a):
 	return true
 
 # Returns [accepted, what the seller says, ad still up]
+func offer_price(a,step):
+	return maxi(15,snappedi(int(a.price*OFFERS[step]),5))
+
 func haggle(a,step):
+	if not is_same(ad(a.uid),a):return [false,copy.ghost,false]
 	if a.firm:return [false,any(copy.firm),true]
-	var offer = snappedi(int(a.price*OFFERS[step]),5)
+	var offer = offer_price(a,step)
 	var floor_at = seller(a)[1]+a.flex-shop.perk("haggle")-0.03*minf(4,a.age)
 	a.tries+=1
 	if OFFERS[step]>=floor_at:
@@ -210,10 +229,39 @@ func buy(a):
 func strip(a):
 	var out = []
 	for slot in a.parts:out.append(a.parts[slot])
-	var budget = shop.cars[shop.index_of(a.id)].price*0.55
-	var pool = shop.parts.values().filter(func(b):return b.price<=maxf(130.0,budget))
+	var budget = minf(shop.cars[shop.index_of(a.id)].price*0.45,a.price*0.65)
+	var pool = shop.parts.values().filter(func(b):return b.price<=maxf(60.0,budget))
 	while out.size()<2:out.append(new_part(any(pool).id,45,88))
 	return out.slice(0,2)
+
+# A direct fit is a separate purchase route. Confirm the exact ad, fitted
+# part and net cash again at checkout. It uses no space on the shelf.
+func fit_quote(a):
+	if a==null or a.kind!="part" or not is_same(ad(a.uid),a):return {}
+	var id=shop.base().id
+	var slot=shop.parts[a.id].slot
+	var old=shop.ride(id).parts.get(slot)
+	var credit=0 if old==null else mini(int(a.price),snappedi(int(shop.part_value(old)*0.50),5))
+	return {"ad":a.uid,"car":id,"slot":slot,"old":"" if old==null else old.uid,"credit":credit,"cost":int(a.price)-credit}
+
+func buy_fitted(a,quote):
+	if quote.is_empty() or quote!=fit_quote(a) or listed(quote.car) or p.cash<quote.cost:return false
+	var fitted=shop.ride(quote.car).parts
+	var previous=fitted.get(quote.slot)
+	var index=p.market.ads.find(a)
+	p.market.ads.remove_at(index)
+	p.cash-=quote.cost
+	p.deals+=1
+	fitted[quote.slot]={"uid":a.uid,"id":a.id,"cond":int(a.cond)}
+	shop.save()
+	if shop.save_failed:
+		if previous==null:fitted.erase(quote.slot)
+		else:fitted[quote.slot]=previous
+		p.cash+=quote.cost
+		p.deals-=1
+		p.market.ads.insert(index,a)
+		return false
+	return true
 
 # ---- selling -----------------------------------------------------------
 
@@ -229,7 +277,7 @@ func ask(item,step):
 	return maxi(10,snappedi(int(value(item)*ASKING[step]),5))
 
 func scrap_price(item):
-	return maxi(5,snappedi(int(value(item)*0.40),5))
+	return maxi(5,snappedi(int(value(item)*0.30),5))
 
 func can_sell(item):
 	if item.kind=="part":return true
@@ -297,7 +345,7 @@ func tick(places=[],at=-1):
 	for i in places.size():
 		if places[i]!="you":
 			var r = shop.rival(places[i])
-			r.cash=mini(2500,int(r.cash)+[150,110,85,65,50][i])
+			r.cash=mini(2000,int(r.cash)+[90,65,45,35,25][i])
 	sell_mine()
 	rivals_shop()
 	for a in p.market.ads.duplicate():
@@ -319,7 +367,7 @@ func wear():
 	# Aftermarket parts lose a little edge. They never fail.
 	var r = shop.ride(shop.base().id)
 	for slot in r.parts:
-		r.parts[slot].cond=maxi(35,int(r.parts[slot].cond)-rng.randi_range(0,2))
+		r.parts[slot].cond=maxi(20,int(r.parts[slot].cond)-rng.randi_range(1,3))
 
 func sell_mine():
 	for a in p.market.mine.duplicate():
@@ -327,6 +375,10 @@ func sell_mine():
 		if a.kind=="car" and (not shop.can_part_with(a.id)):
 			if not p.owned.has(a.id):p.market.mine.erase(a)
 			continue
+		# A seller cannot list a fully built car, pull the motor, then
+		# collect the price of the old build while keeping the motor.
+		if a.kind=="car":
+			a.price=mini(int(a.price),ask(a,int(a.step)))
 		if rng.randf()<ODDS[int(a.step)]:
 			p.market.mine.erase(a)
 			p.cash+=int(a.price)
@@ -393,19 +445,34 @@ func rival_car_value(who):
 	var value=shop.cars[shop.index_of(r.car)].price
 	return value+roundi(Armor.kit(r.plate).cash*r.plate.hp*0.005)
 
+# Keep a spread even for a friendly rival. Buying and selling the same
+# spare back to the same driver cannot print money.
+func margin_for(who):
+	return maxf(1.0,shop.person(who).greed-0.03*clampf(shop.rival(who).mood,-3,3))
+
+func trade_credit(who,a):
+	var favorite=a.kind=="part" and shop.parts[a.id].slot==shop.person(who).taste
+	return float(value(a))*(0.92 if favorite else 0.78)
+
+func best_buyer(a):
+	var best={"who":"","price":0}
+	for c in shop.cast:
+		if c.id==p.hero:continue
+		var price=5*floori(trade_credit(c.id,a)/margin_for(c.id)/5.0)
+		price=mini(price,5*floori(shop.rival(c.id).cash/5.0))
+		if price>best.price:best={"who":c.id,"price":price}
+	return best
+
 # How the deal looks from the other side of the hood. cash>0 means you pay.
 func feeling(who,mine,theirs,cash):
-	var c = shop.person(who)
-	var r = shop.rival(who)
 	var gets = maxf(0,cash)
 	var gives = maxf(0,-cash)
 	if mine!=null:
-		var v = float(value(mine))
-		if mine.kind=="part" and shop.parts[mine.id].slot==c.taste:v*=1.25
+		var v = trade_credit(who,mine)
 		gets+=v
 	if theirs!=null:gives+=rival_car_value(who) if theirs.kind=="car" else shop.part_value(theirs)
 	if gives<=0:return 9.0 if gets>0 else 0.0
-	return gets/(gives*(c.greed-0.03*clampf(r.mood,-3,3)))
+	return gets/(gives*margin_for(who))
 
 func blocked(who,mine,theirs,cash):
 	if mine==null and theirs==null:return "PUT SOMETHING ON THE TABLE"
@@ -456,6 +523,7 @@ func settle(who,mine,theirs,cash):
 			# Whatever they were driving goes straight onto Touchlist.
 			if theirs==null or theirs.kind!="car":
 				p.market.ads=p.market.ads.filter(func(a):return a.kind!="car" or a.id!=old)
+				if ads("car").size()>=CAR_ADS:p.market.ads.erase(ads("car").back())
 				p.market.ads.push_front(car_ad(old))
 	shop.save()
 

@@ -8,6 +8,10 @@ var g
 var rng = RandomNumberGenerator.new()
 var tint
 var halo = 0.0
+var vapor=PackedVector2Array()
+var uplink=Vector2.ZERO
+var impact=0.0
+var impact_at=Vector2.ZERO
 
 func setup(game):
 	g = game
@@ -15,6 +19,8 @@ func setup(game):
 	ghost = g.ghost
 	tint = Color(heat.road.spec.dust)
 	trails.clear()
+	vapor.clear()
+	impact=0.0
 	sparks.clear()
 	clock = 0
 	halo = 0.0
@@ -23,6 +29,13 @@ func emit(p,v,color,size,life,kind):
 	if sparks.size()<185: sparks.append([p,v,color,size,life,life,kind])
 
 func burst(p,kind):
+	if kind=="strike":
+		impact=0.55
+		impact_at=p
+		for j in 36:
+			var v=Vector2.from_angle(j*TAU/36)*rng.randf_range(210,520)
+			emit(p,v,[RED,GOLD,PAPER][j%3],3.5,0.45,1)
+		return
 	if kind=="blast":
 		halo=0.46
 		for j in 26:
@@ -43,6 +56,8 @@ func burst(p,kind):
 
 func step(dt):
 	clock += dt
+	impact=maxf(0,impact-dt)
+	update_flight()
 	halo = maxf(0,halo-dt)
 	for s in sparks:
 		s[0] += s[1]*dt
@@ -194,4 +209,48 @@ func _draw():
 	for i in range(heat.cars.size()-1,-1,-1):
 		var c = heat.cars[i]
 		if c.finish<0 or c.id==0: vehicle(c)
+	draw_flight()
 	if g.countdown>0 and not heat.solo:names()
+
+func update_flight():
+	if heat.lock_id<0:
+		vapor.clear()
+		return
+	var car=heat.cars[heat.lock_id]
+	if heat.flight==heat.FLIGHT_TICKS:
+		var x=car.p.x+(-255 if car.p.x>640 else 255)
+		uplink=Vector2(x,157)
+		vapor.clear()
+	var t=1.0-float(heat.flight)/heat.FLIGHT_TICKS
+	var target=car.p-Vector2(0,car.z)
+	# Every tick the end of the arc is the actual roof, including over a jump.
+	var start=uplink+Vector2(22,26)
+	var arc=Vector2(0,-74)*sin(t*PI)
+	vapor.append(start.lerp(target,t*t)+arc)
+	if vapor.size()>15:vapor.remove_at(0)
+
+func draw_flight():
+	if heat.lock_id>=0:
+		var car=heat.cars[heat.lock_id]
+		var target=car.p-Vector2(0,car.z)
+		var t=1.0-float(heat.flight)/heat.FLIGHT_TICKS
+		crosshair(target,34+(1-t)*21,t*4.6)
+		if t<0.74:
+			satellite(uplink+Vector2(t*112,-t*54),-0.26+t*0.42,minf(1,4.0*(0.74-t)))
+		if vapor.size()>1:
+			for i in range(1,vapor.size()):
+				var q=float(i)/vapor.size()
+				draw_line(vapor[i-1],vapor[i],Color(INK,q*0.7),q*11,true)
+				draw_line(vapor[i-1],vapor[i],Color(GOLD.lerp(PAPER,q),q),q*7,true)
+			missile_icon(vapor[-1],(vapor[-1]-vapor[-2]).angle(),1.17-0.34*t,0.8+0.2*sin(clock*73))
+	if impact<=0:return
+	var f=impact/0.55
+	var ring=88.0*(1.0-f*f)
+	for i in 10:
+		var a=TAU*i/10
+		var pt=impact_at+Vector2.from_angle(a)*ring*0.64
+		draw_circle(pt,(16+i%4*5)*f,Color(INK,f*0.77))
+		draw_circle(pt,(12+i%4*5)*f,Color(RED,f))
+		draw_circle(pt,(10+i%4*4)*f*f,Color(GOLD,f))
+	draw_arc(impact_at,ring,0,TAU,44,Color(GOLD,f),6*f,true)
+	draw_circle(impact_at,32*f*f*f,Color(WHITE,f))

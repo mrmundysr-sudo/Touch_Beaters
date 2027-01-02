@@ -75,6 +75,19 @@ func run():
 	await photo("garage_faults")
 	app.action("m_open")
 	await photo("touch_cars")
+	app.action("m_catalog")
+	await photo("catalog")
+	app.action("m_focus:6")
+	await photo("catalog_tuktuk")
+	app.action("m_preview")
+	app.countdown=0
+	for i in 90:app.race_tick(1.0/60)
+	await photo("loaner")
+	app.action("pause")
+	app.action("quit")
+	app.action("m_section:0")
+	await photo("catalog_engines")
+	app.back()
 	app.action("m_ad:1")
 	await photo("ad_car")
 	app.action("m_watch")
@@ -83,6 +96,8 @@ func run():
 	await photo("touch_parts")
 	app.action("m_ad:2")
 	await photo("ad_part")
+	app.action("m_fitdeal")
+	await photo("fit_quote")
 	app.back()
 	app.action("m_tab:2")
 	app.dealer.market.post({"kind":"part","uid":app.garage.profile.shelf[0].uid,"id":app.garage.profile.shelf[0].id,"cond":81},1)
@@ -112,11 +127,25 @@ func run():
 	await photo("home_driver")
 	for id in ["stepside","shortbus","woody","cab","cone","hearse","mullet","buggy","cruiser","widow"]:
 		app.garage.add_car(id,{"faults":[],"parts":{}})
+	for car in app.garage.cars.slice(15):
+		app.garage.add_car(car.id,{"faults":[],"parts":{}})
 	app.garage_page=1
 	app.action("lineup")
 	await photo("lineup2")
 	app.action("more")
 	await photo("lineup3")
+	app.action("more")
+	await photo("lineup4")
+	app.action("more")
+	await photo("lineup5")
+	app.action("pick15")
+	await photo("cherry")
+	app.action("custom")
+	app.garage.set_number("007")
+	app.garage.set_paint("22bbbe")
+	await photo("custom_chevy")
+	app.back()
+	app.action("lineup")
 	app.back()
 	app.action("bomb_shop")
 	await photo("bombs")
@@ -177,6 +206,7 @@ func run():
 	while app.state=="race" and app.heat.time<65:app.race_tick(1.0/60)
 	app.set_state("result")
 	await photo("solo")
+	await satellite_run()
 	# Give the audio mixer time to release the last active voices before
 	# tearing down the entire test tree immediately after a results cue.
 	app.sound.music_on=false
@@ -186,3 +216,31 @@ func run():
 	app.queue_free()
 	await process_frame
 	quit()
+
+# Real physics and HUD frames at 20 fps. Drive the same heat in both aspect ratios.
+func satellite_run():
+	app.set_state("events")
+	app.action("quick")
+	app.garage.select_car(15)
+	app.profile.track=0
+	app.profile.zoom=false
+	app.profile.missiles=1
+	app.drive_seed=172
+	app.start_heat(true)
+	app.countdown=0.75
+	app.camera(0.3)
+	await wait_draw()
+	var dir=OS.get_environment("CLIP_PATH")
+	for i in 120:
+		if i==43:app.launch=true
+		if i==78:app.fire=true
+		for j in 3:
+			app.race_tick(1.0/60)
+			app.advance(1.0/60)
+		if dir!="" or i in [48,60,70]:
+			await process_frame
+			await RenderingServer.frame_post_draw
+			var image=root.get_texture().get_image()
+			if dir!="":image.save_jpg(dir+"/frame%03d.jpg"%i,0.95)
+			if i in [48,60,70]:image.save_png(out+"/missile%d.png"%i)
+	if not app.heat.struck:push_error("Satellite smoke run missed its target")

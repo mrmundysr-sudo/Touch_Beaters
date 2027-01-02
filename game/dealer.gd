@@ -32,6 +32,10 @@ var rival_page = 0
 var watch_page = 0
 var pick_part = 0
 var ask_part = 0
+var catalog_slot=-1
+var focus=0
+var fit_offer={}
+var scrap_uid=""
 
 func _init(game,race_seed=0):
 	g = game
@@ -44,6 +48,8 @@ func open(state):
 	g.set_state(state)
 
 func back():
+	fit_offer.clear()
+	scrap_uid=""
 	var to = trail.pop_back() if not trail.is_empty() else "home"
 	g.set_state(to)
 
@@ -80,6 +86,7 @@ func greet(id):
 
 func set_tab(name):
 	tab = name
+	scrap_uid=""
 	pick = 0
 	page = 0
 	say = ""
@@ -99,6 +106,41 @@ func note(text,good=true,time=1.6):
 		g.buzz(20)
 	else:g.sound.play("thump",-10.0)
 	g.show_message(text,time)
+
+# New arrivals first. The ordering of chassis in saved garages stays intact.
+func catalog():
+	var items_=[]
+	if catalog_slot<0:
+		for c in shop.cars.slice(15)+shop.cars.slice(0,15):
+			items_.append({"kind":"car","id":c.id})
+	else:
+		for a in shop.parts.values():
+			if a.slot==shop.SLOTS[catalog_slot]:
+				items_.push_front({"kind":"part","id":a.id,"cond":100})
+	return items_
+
+func catalog_act(word,n):
+	var list=catalog()
+	var current=list[focus]
+	match word:
+		"section":
+			catalog_slot=n
+			focus=0
+		"focus":focus=n
+		"sheet":focus=12*posmod(int(focus/12)+n,ceili(list.size()/12.0))
+		"pin":
+			market.watch(current)
+			note("WATCHING "+market.item_name(current) if market.watched(current) else "REMOVED FROM WATCH LIST")
+		"preview":
+			if current.kind=="car":g.test_drive(shop.index_of(current.id))
+		"deal":
+			var found=market.watch_deal(market.watch_key(current))
+			if found==null:
+				note("NO AD TONIGHT. WATCH FOR THE NEXT ONE",false)
+				return
+			ad=found
+			say=market.line(ad)
+			open("listing")
 
 func act(key):
 	if not key.begins_with("m_"):return false
@@ -122,6 +164,10 @@ func act(key):
 			if on_grid:
 				circuit=shop.tracks.find(g.track())
 				side_bet=g.mode==g.Quick
+		"catalog":
+			catalog_slot=0 if tab=="parts" else -1
+			focus=0
+			open("catalog")
 		"watchlist":
 			watch_page=0
 			open("watchlist")
@@ -155,7 +201,8 @@ func act(key):
 			open("workbench")
 		"cast":open_cast()
 		_:
-			if g.state=="cast":cast_act(word,n)
+			if g.state=="catalog":catalog_act(word,n)
+			elif g.state=="cast":cast_act(word,n)
 			elif g.state=="workbench":bench_act(word,n)
 			elif g.state=="listing":listing_act(word,n)
 			elif g.state=="rivals" or (g.state=="touchlist" and tab=="challenge"):challenge_act(word,n)
@@ -212,11 +259,12 @@ func bench_act(word,n):
 			if n<list.size():
 				var f = list[n]
 				if shop.repair(f):note("FIXED: %s"%shop.faults[f].name)
-				else:note("EARN CASH IN ANY RACE",false)
+				else:note("EARN CASH IN A HEAT",false)
 		"more":bench_page+=1
 
 func listing_act(word,n):
 	if ad==null:return
+	if word!="fitdeal":fit_offer.clear()
 	match word:
 		"watch":
 			market.watch(ad)
@@ -236,6 +284,26 @@ func listing_act(word,n):
 				back()
 				note("THE SELLER GHOSTED YOU",false,2.2)
 			else:note("NO DEAL",false,0.9)
+		"drive":g.test_drive(shop.index_of(ad.id))
+		"fitdeal":
+			if market.listed(shop.base().id):
+				note("PULL YOUR CAR AD FIRST",false)
+				return
+			var quote=market.fit_quote(ad)
+			if quote.is_empty():return
+			if g.profile.cash<quote.cost:
+				note("NEED $%d MORE"%(quote.cost-g.profile.cash),false)
+				return
+			if fit_offer!=quote:
+				fit_offer=quote
+				return
+			if market.buy_fitted(ad,fit_offer):
+				var name=market.item_name(ad)
+				ad=null
+				back()
+				note(name+" FITTED")
+			else:note("DEAL CHANGED. CHECK YOUR CASH",false)
+			fit_offer.clear()
 		"buy":
 			var why = market.reason(ad)
 			if why!="":
@@ -247,6 +315,7 @@ func listing_act(word,n):
 			note(text,true,2.4)
 
 func list_act(word,n):
+	if word!="scrap":scrap_uid=""
 	match word:
 		"ad":
 			var list = market.ads("car" if tab=="cars" else "part")
@@ -266,9 +335,26 @@ func list_act(word,n):
 				note("AD POSTED. CHECK BACK AFTER A RACE",true,2.0)
 				pick=0
 			else:note("%d ADS IS THE LIMIT"%market.AD_LIMIT,false)
+		"buyer":
+			var a=item(items(),pick)
+			if a==null:return
+			var bid=market.best_buyer(a)
+			if bid.who=="":
+				note("NO CASH OFFERS TONIGHT",false)
+				return
+			set_tab("trade")
+			greet(bid.who)
+			mine=market.my_items().find_custom(func(x):return x.uid==a.uid)
+			theirs=-1
+			cash=-bid.price
+			say="Cash in hand. You shake, I pay."
 		"scrap":
 			var a = item(items(),pick)
 			if a==null:return
+			if scrap_uid!=a.uid:
+				scrap_uid=a.uid
+				return
+			scrap_uid=""
 			var got = market.scrap(a)
 			if got:note("SCRAPPED FOR $%d"%got)
 			pick=0

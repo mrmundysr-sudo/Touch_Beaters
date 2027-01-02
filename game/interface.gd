@@ -1,4 +1,5 @@
 extends "res://game/canvas.gd"
+const Heat=preload("res://game/heat.gd")
 const Cover = preload("res://art/title.webp")
 const Trophy = preload("res://art/cars/card5.webp")
 const Road = preload("res://game/road.gd")
@@ -154,6 +155,7 @@ func map_path(t,x,y,sx,sy,display_cars=false):
 		for i in range(g.heat.cars.size()-1,-1,-1):
 			var c=g.heat.cars[i]
 			var a=origin+c.p*scale_by
+			if i==g.heat.lock_id:crosshair(a,10,g.clock*4.0)
 			draw_circle(a,6 if i==0 else 4,INK)
 			draw_circle(a,4.5 if i==0 else 2.8,GOLD if i==0 else Color(c.model.paint))
 	else:
@@ -166,7 +168,7 @@ func map_path(t,x,y,sx,sy,display_cars=false):
 
 func events():
 	bg()
-	header("RACE NIGHT","%d-TOWN CIRCUIT"%shop.tour_length() if g.mode==1 else DIFF[p.difficulty]+"   /   AUTO GAS",true)
+	header("RACE NIGHT","%d-TOWN CIRCUIT"%shop.tour_length() if g.mode==1 else DIFF[p.difficulty]+("   /   HOT STREAK" if p.difficulty>0 and p.streak>=3 and g.mode!=2 else "   /   PRO GRID" if p.difficulty==1 and Heat.veteran(p) and g.mode!=2 else "   /   AUTO GAS"),true)
 	var t=g.track()
 	var lw=u*0.24
 	var x=m+lw+32
@@ -214,7 +216,7 @@ func events():
 	if active!=2 and t.has("bounty"):
 		label(t.brief,m,620,26,PAPER,Head,0,u*0.59)
 		var done = p.bounties.has(t.id)
-		label(("BOUNTY WON    /    " if done else "$200 BOUNTY    /    ")+t.bounty,m,660,23,TEAL if done else GOLD,Head,0,u*0.59)
+		label(("BOUNTY WON    /    " if done else "$%d BOUNTY    /    "%Heat.BOUNTY)+t.bounty,m,660,23,TEAL if done else GOLD,Head,0,u*0.59)
 	else:label(t.brief,m,641,27,PAPER,Head,0,u*0.59)
 	var caption="START RACE" if active==0 else "CHASE GHOST" if active==2 and p.best.has(shop.ghost_key()) else "SET A TIME"
 	if active==1:caption="RACE  %d / %d"%[int(p.cup.get("next",0))+1,shop.tour_length()]
@@ -223,11 +225,12 @@ func events():
 func garage():
 	bg()
 	header("THE BONEYARD","",true)
-	var shift=minf(402.0,u-736)
+	var shift=minf(402.0,u-786)
 	button("lineup","VIEW LINEUP",m+shift,26,163,57,TEAL,28)
-	button("bomb_shop","     BOMBS   %02d"%p.bombs,w-m-408,26,187,57,VIOLET,28)
-	image_rect(Bomb,w-m-404,30,49,49)
-	button("m_open","TOUCHLIST",m+shift+180,26,minf(190,u-shift-605),57,LILAC,28)
+	button("bomb_shop","    AMMO    %d / %d"%[p.bombs,p.missiles],w-m-408,26,187,57,VIOLET,26)
+	image_rect(Bomb,w-m-405,32,42,42)
+	missile_icon(Vector2(w-m-368,64),-0.9,0.84)
+	button("m_open","TOUCHLIST",m+shift+180,26,minf(190,u-shift-607),57,LILAC,28)
 	var car=shop.active()
 	var lx=m+6
 	var sx=336.0
@@ -423,32 +426,47 @@ func custom():
 
 func bomb_shop():
 	bg()
-	header("BOMB RACK","GARAGE",true)
-	var panel=minf(u,1080)
+	header("AMMO RACK","SHARED BY ALL CARS",true)
+	var panel=minf(u-20,1260)
 	var left=center-panel/2
-	var x=left+panel*0.44
-	var width=panel*0.56
+	var x=left+panel*0.27
+	var width=panel*0.70
 	var max_buy=shop.bomb_capacity()
 	var cost=g.order*shop.BOMB_PRICE
-	slab(left+12,147,panel*0.395,391,Color("2d204d"),10)
-	image_rect(Bomb,left+panel*0.20-123,162,257,257)
-	label("%02d  /  99"%p.bombs,left+panel*0.20,461,60,PAPER,Big,1)
-	label("BOMBS IN STOCK",left+panel*0.20,511,22,LILAC,Head,1)
-	label("DETONATION BOMBS",x,170,54,PAPER,Big,0,width)
-	label("$%d EACH    /    ALL CARS SHARE YOUR STOCK"%shop.BOMB_PRICE,x,220,24,TEAL,Head,0,width)
-	var step=width/5.0
-	button("less","-",x+6,270,step-20,76,SLATE,46)
-	label("%02d"%g.order,x+step*1.5-4,307,48,PAPER,Big,1)
-	button("plus","+1",x+2*step+3,270,step-25,76,SLATE,33)
-	button("five","+5",x+3*step+3,270,step-25,76,SLATE,33)
-	button("max","MAX",x+4*step+3,270,step-17,76,SLATE,30)
-	box(x,385,width,2,SLATE)
+	var art=left+panel*0.12
+	slab(left,134,panel,242,DARK)
+	slab(left,134,panel*0.24,242,Color("342354"))
+	image_rect(Bomb,art-71,141,142,142)
+	label("%02d / 99"%p.bombs,art,313,46,PAPER,Big,1)
+	label("BOMBS",art,350,18,LILAC,Head,1)
+	label("BLAST    /    $%d EACH"%shop.BOMB_PRICE,x,173,43,LILAC,Big,0,width)
+	label("Stall every rival in the purple blast. Reload in 4.5 seconds.",x,215,24,PAPER,Head,0,width)
+	var step=width*0.12
+	button("less","-",x+6,253,step-14,68,SLATE,43)
+	label("%02d"%g.order,x+step*1.5-3,286,43,PAPER,Big,1)
+	button("plus","+1",x+2*step+3,253,step-16,68,SLATE,31)
+	button("five","+5",x+3*step+3,253,step-16,68,SLATE,31)
+	button("max","MAX",x+4*step+3,253,step-13,68,SLATE,28)
+	var buy="BUY  %d    /    $%d"%[g.order,cost] if max_buy else "RACK FULL" if p.bombs==shop.BOMB_LIMIT else "NEED $%d"%shop.BOMB_PRICE
+	button("purchase",buy,x+5*step+14,253,width-5*step-16,68,GOLD if max_buy else SLATE,32)
 	var fact="AFTER PURCHASE    %d BOMBS    /    $%d LEFT"%[p.bombs+g.order,p.cash-cost]
-	if not max_buy:fact="YOUR RACK IS FULL" if p.bombs==shop.BOMB_LIMIT else "EARN CASH BY FINISHING A RACE"
-	label(fact,x,423,26,PAPER,Head,0,width)
-	button("purchase","BUY  %d     /     $%d"%[g.order,cost] if max_buy>0 else "FULL" if p.bombs==shop.BOMB_LIMIT else "NEED $%d"%shop.BOMB_PRICE,x+7,463,width-13,76,GOLD if max_buy else SLATE,38)
-	label("Rivals grab bombs too. Boost out of the red ring or blast them first.",center,601,29,PAPER,Head,1,panel)
-	label("No target? Keep the bomb. Cooldown is 4.5 seconds. Weld steel in the garage for protection.",center,646,23,FADE,Head,1,panel)
+	label(fact if max_buy else "Pick up purple bombs for free on the track.",x,351,21,FADE,Head,0,width)
+	slab(left,397,panel,244,DARK)
+	slab(left,397,panel*0.24,244,Color("58291f"))
+	satellite(Vector2(art-10,458),-0.3,1.55)
+	missile_icon(Vector2(art+28,521),0.66,2.35,0.8)
+	label("%d / %d"%[p.missiles,shop.MISSILE_LIMIT],art,581,45,PAPER,Big,1)
+	label("MISSILES",art,617,18,GOLD,Head,1)
+	label("SATELLITE MISSILE",x,440,45,GOLD,Big,0,width)
+	label("Locks onto the race leader anywhere on the track.",x,485,25,PAPER,Head,0,width)
+	label("Tap MISSILE when trailing. One hit per heat. Steel softens the blow.",x,517,22,FADE,Head,0,width)
+	var full=p.missiles>=shop.MISSILE_LIMIT
+	var msg="RACK FULL" if full else "BUY MISSILE    /    $%d"%shop.MISSILE_PRICE
+	button("missile_order",msg,x+5,551,width*0.54,65,GOLD if shop.missile_capacity() else SLATE,30)
+	var balance=p.cash-shop.MISSILE_PRICE
+	var tip="$%d LEFT AFTER PURCHASE"%balance if balance>=0 else "NEED $%d MORE"%-balance
+	label("READY TO RACE" if full else tip,x+width,584,22,TEAL if balance>=0 or full else FADE,Head,2,width*0.41)
+	label("No target, no charge. A lost lock refunds your missile.",center,677,23,FADE,Head,1,panel)
 
 func hud():
 	var h=g.heat
@@ -460,7 +478,7 @@ func hud():
 	box(0,72,w,3,RED)
 	slab(m,5,128,63,GOLD)
 	if h.solo:
-		label("SOLO",m+63,36,43,INK,Big,1)
+		label("SOLO" if g.demo.is_empty() else "TEST",m+63,36,43,INK,Big,1)
 	else:
 		label(PLACE[h.rank-1],m+44,36,45,INK,Big,1)
 		label("/ %d"%h.cars.size(),m+97,38,27,INK,Head,1)
@@ -525,13 +543,41 @@ func hud():
 		label("%.1fs"%h.blast_wait if h.blast_wait>0 else "BLAST",bomb_x+96,677,23,PAPER if armed else FADE,Head,1)
 		if h.blast_wait>0:box(bomb_x-6,696,143*(1.0-h.blast_wait/h.BLAST_DELAY),5,LILAC)
 		zone("detonate",bomb_x-11,588,163,132)
-	var cx=(bx+cw*2+14+bomb_x)/2
-	if p.zoom:map_path(track,cx-100,621,200,77,true)
+	# Keep both thumb clusters in place. The middle instrument shrinks on
+	# narrow phones and yields to a target indicator in close camera mode.
+	var instruments=bx+cw*2+22
+	var edge=bomb_x-12
+	if not h.solo:
+		var size=clampf(edge-instruments-140,108,147)
+		edge-=size+12
+		var x=edge+7
+		var live=h.lock_id>=0
+		var why=h.launch_block()
+		var armed=why=="" and g.countdown<=0
+		var tint=RED if armed else DARK if live else SLATE
+		slab(x,612,size,91,tint)
+		slab(x,612,size,4,GOLD if live or armed else FADE)
+		if live:
+			crosshair(Vector2(x+size*0.5,642),17,g.clock*4.0)
+			label("%.1f"%[h.flight/60.0],x+size/2,642,20,GOLD,Big,1)
+			label(h.cars[h.lock_id].model.driver,x+size/2,680,22,GOLD,Head,1,size-10)
+			box(x-4,696,size*(1.0-float(h.flight)/h.FLIGHT_TICKS),5,GOLD)
+		else:
+			missile_icon(Vector2(x+size*0.34,645),-0.78,1.34)
+			label("%d"%h.missiles,x+size*0.72,644,36,PAPER,Big,1)
+			label("USED" if h.struck else "MISSILE",x+size*0.5,678,23,WHITE if armed else FADE,Head,1,size-8)
+		zone("launch",x-8,588,size+12,132)
+	var cx=(instruments+edge)*0.5
+	var space=minf(226,edge-instruments-10)
+	if p.zoom:map_path(track,cx-space/2,621,space,77,true)
+	elif space<185:
+		label("%03d"%roundi(c.v.length()*0.37),cx,644,42,WHITE,Big,1,space)
+		label("MPH",cx,681,20,FADE,Head,1)
 	else:
 		label("%03d"%roundi(c.v.length()*0.37),cx-7,651,53,WHITE,Big,2)
 		label("MPH",cx+3,654,23,FADE)
 		for i in 17:
-			slab(cx-113+i*13,682,10,9,SLATE if c.v.length()/23.0<=i else (RED if i>10 else TEAL),2)
+			slab(cx-space/2+i*space/17,682,space/17-3,9,SLATE if c.v.length()/23.0<=i else (RED if i>10 else TEAL),2)
 	if g.countdown>0 or h.time<0.52:
 		var text=str(ceili(g.countdown)) if g.countdown>0 else "GO!"
 		var sc=1+0.12*fposmod(g.countdown,1.0)
@@ -558,9 +604,10 @@ func tutorial():
 		["DRIFT","Hold to brake and slide. Release to power out."],
 		["BOOST","Hit rivals, land jumps or grab a bolt. Tap to spend one bar."],
 		["BLAST","Grab purple bombs. Blast first or escape a rival’s red ring."],
+		["MISSILE","When trailing, tap to hit the leader. Restock at Garage → Ammo."],
 		["VIEW","Tap CLOSE to follow your car or WIDE to see the whole track."]]
 	for i in lines.size():
-		var y=231+i*57
+		var y=218+i*52
 		slab(center-397,y-25,126,50,SLATE)
 		label(lines[i][0],center-334,y,29,TEAL,Big,1)
 		label(lines[i][1],center-240,y,26,PAPER,Head,0,626)
@@ -569,6 +616,12 @@ func tutorial():
 
 func paused():
 	dim()
+	if not g.demo.is_empty():
+		label("TEST DRIVE",center,168,79,GOLD,Big,1,510,7)
+		button("resume","RESUME",center-210,259,420,76,GOLD,36)
+		button("retry","RESTART LAP",center-210,359,420,76,TEAL,36)
+		button("quit","RETURN THE KEYS",center-210,459,420,76,SLATE,36)
+		return
 	label("RED FLAG",center,142,91,GOLD,Big,1,510,7)
 	for i in 5:
 		button(["resume","custom","retry","options","quit"][i],["RESUME","PAINT & NUMBER","FORFEIT" if g.mode==3 else "RESTART HEAT","OPTIONS","FORFEIT & LEAVE" if g.mode==3 else "LEAVE HEAT"][i],center-210,208+i*92,420,72,GOLD if i==0 else TEAL if i==1 else SLATE,36)
@@ -586,7 +639,9 @@ func finish():
 	flag(center-356-shift,248,712,25,13)
 	flag(center-356+shift,435,712,25,13)
 	slab(center-352,270,704,164,INK,18)
-	label(("NEW BEST!" if g.record else "TIME IN!") if g.heat.solo else PLACE[g.heat.rank-1]+" PLACE",center,344,112,GOLD,Big,1)
+	if not g.demo.is_empty():
+		label("TEST LAP   /   "+time_text(g.heat.time),center,344,86,GOLD,Big,1,655)
+	else:label(("NEW BEST!" if g.record else "TIME IN!") if g.heat.solo else PLACE[g.heat.rank-1]+" PLACE",center,344,112,GOLD,Big,1)
 
 func result():
 	bg()
@@ -595,7 +650,7 @@ func result():
 	var title=("CIRCUIT CHAMP!" if g.champ else "CIRCUIT COMPLETE") if g.tour_done else ("GHOST RUN" if h.solo else ("GRUDGE SETTLED" if h.rank==1 else "GRUDGE LOST") if g.mode==3 else PLACE[h.rank-1]+" AT "+h.road.spec.town)
 	if g.mode==3 and g.duel.get("pack",false):
 		title=PLACE[h.rank-1]+"   /   BET "+("WON" if g.won_stake else "LOST")
-	header(title,"+$%d   /   RACE PURSE"%(h.coins+(500 if g.champ else 0)),true)
+	header(title,"+$%d   /   RACE PURSE"%(h.coins+(Heat.CUP_PRIZE if g.champ else 0)),true)
 	var pic=354
 	var x=m+8
 	var right=x+pic+53
@@ -604,12 +659,12 @@ func result():
 		image_rect(Trophy,x,138,pic,pic)
 	else:portrait(h.player.model,x,140,pic)
 	slab(x+7,473,pic-14,48,GOLD)
-	label("GOLDEN PISTON   /   +$500" if g.champ else h.player.model.name,x+pic/2,496,30,INK,Big,1)
+	label("GOLDEN PISTON   /   +$%d"%Heat.CUP_PRIZE if g.champ else h.player.model.name,x+pic/2,496,30,INK,Big,1)
 	if h.solo:
 		label("NEW PERSONAL BEST" if g.record else "GHOST RUN",right,176,47,GOLD,Big)
 		label(time_text(h.time),right,284,125,PAPER,Big)
 		label("BEST ON THIS CHASSIS     "+time_text(p.best.get(shop.ghost_key(),0)),right,388,30,TEAL)
-		label("Your quickest run here is saved as a ghost.",right,460,27,FADE)
+		label("First ghost on this car and course pays $12. Beat your best time.",right,460,27,FADE,Head,0,room)
 	else:
 		label("CIRCUIT POINTS" if is_cup else "FINISH ORDER",right,151,28,TEAL)
 		label("HEAT   /   PTS" if is_cup else "HITS    /    TIME",right+room-14,151,23,FADE,Head,2)
@@ -632,7 +687,7 @@ func result():
 			image_rect(rival.face,right,372,122,122)
 			label('"%s"'%(rival.lose if h.rank==1 else rival.win),right+146,430,34,PAPER,Pen,0,room-150)
 		elif g.bounty:
-			label("BOUNTY WON    /    "+h.road.spec.bounty+"    +$200",right,515,22,GOLD,Head,0,room)
+			label("BOUNTY WON    /    "+h.road.spec.bounty+"    +$%d"%Heat.BOUNTY,right,515,22,GOLD,Head,0,room)
 		elif not is_cup:
 			var other=h.results[0].model if not h.results[0].model.racer=="you" else h.results[1].model
 			var who=shop.person(other.racer)
@@ -640,6 +695,7 @@ func result():
 	var stats="TIME  "+time_text(h.time)+"    LAP  "+time_text(h.best)+"    HITS  %d    JUMPS  %d"%[h.player.hits,h.player.jumps]
 	if not h.solo:
 		stats+="    BLASTS TAKEN  %d"%h.player.blasted
+		if h.struck:stats+="    DIRECT HIT"
 		if h.player.plate.kind:stats+="    STEEL  %d%%"%h.player.plate.hp
 		if h.rank==1 and int(p.streak)>=2:
 			stats="STREAK ×%d    "%int(p.streak)+stats
@@ -668,10 +724,10 @@ func options():
 		var x=m+(u/2+15)*int(i/3)
 		var ww=u/2-17
 		var key=keys[i]
-		var option=DIFF[p.difficulty] if i==0 else ("CLOSE" if p.zoom else "WIDE") if i==2 else "ON" if p[key] else "OFF"
+		var option=(DIFF[p.difficulty]+("  /  LOCKED" if g.options_from=="pause" else "")) if i==0 else ("CLOSE" if p.zoom else "WIDE") if i==2 else "ON" if p[key] else "OFF"
 		box(x,y,ww,98,DARK)
 		label(labels[i],x+21,y+49,32,PAPER,Big,0,ww*0.52)
 		button(key,option,x+ww*0.58,y+15,ww*0.38,65,TEAL if p[key] or i==0 else SLATE,32)
 	label("AUTO GAS    /    LEFT + RIGHT TO STEER    /    HOLD DRIFT TO BRAKE    /    TAP BOOST TO SPEND ONE BAR",center,541,24,PAPER,Head,1,u)
-	label("Contact, jumps and bolts fill boost. A hot chain and a win streak are why you stay in the car.",center,582,22,FADE,Head,1,u)
+	label("Rookie pays 72%   /   Local pays 100%   /   Outlaw pays 125%      •      Change rival pace between races.",center,582,22,FADE,Head,1,u)
 	button("back_select","DONE",center-165,614,330,65,GOLD,35)

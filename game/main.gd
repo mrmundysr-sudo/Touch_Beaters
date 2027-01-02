@@ -23,6 +23,7 @@ var close_cool := 0.0
 var broke_from := 0
 var profile
 var heat
+var demo={}
 var ghost = []
 var standings = []
 var champ = false
@@ -63,6 +64,7 @@ var number_input
 var paint_shop
 var editing_heat = false
 var detonate = false
+var launch = false
 var order = 1
 var dialog
 var controls = []
@@ -137,7 +139,7 @@ func layout():
 	ui.queue_redraw()
 
 func set_state(next):
-	if next in ["home","events","race"]:dealer.trail.clear()
+	if next in ["home","events","race"] and demo.is_empty():dealer.trail.clear()
 	if next in ["home","events"] and mode==Duel:mode=Quick
 	state = next
 	garage_page=clampi(garage_page,0,maxi(0,ceili(garage.owned_cars().size()/5.0)-1))
@@ -147,6 +149,7 @@ func set_state(next):
 	frame = 0
 	fire=false
 	detonate=false
+	launch=false
 	timer = 0
 	world.visible = state in ["race","pause","finish","help","abandon"] or (state=="options" and options_from=="pause")
 	if state!="custom" and name_input:
@@ -192,6 +195,41 @@ func start_duel(m):
 	mode = Duel
 	profile.help_seen=true
 	start_heat()
+
+# A loaner uses a fresh solo simulation. The owned garage, tour, prior
+# result, ghost records, inventory and Touchlist night are left untouched.
+func test_drive(index):
+	if demo.is_empty():
+		demo={"index":index,"from":state,"prior":heat,"peak":chain_peak,"chain":chain,"until":chain_until}
+	var model=garage.cars[index].duplicate()
+	model.driver="YOU"
+	model.racer="you"
+	heat=Heat.new(garage.tracks[profile.track],[model],[0,0,0],profile,true)
+	arena.setup(heat.road)
+	scenery.render_target_update_mode=SubViewport.UPDATE_ONCE
+	field.setup(self)
+	field.ghost=[]
+	field.queue_redraw()
+	camera_scale=1.0
+	countdown=3.0
+	hole_shot=false
+	chain=0
+	chain_peak=0
+	chain_until=0.0
+	shock=0.0
+	set_state("race")
+	camera(0.0)
+	sound.play("beep")
+
+func end_demo():
+	var text="TEST LAP   /   %.2f s"%heat.time if heat.complete else "RETURNED THE KEYS"
+	heat=demo.prior
+	chain_peak=demo.peak
+	chain=demo.chain
+	chain_until=demo.until
+	set_state(demo.from)
+	demo={}
+	show_message(text,1.9)
 
 func start_heat(retry=false):
 	if mode==Cup and profile.cup.is_empty():
@@ -242,16 +280,20 @@ func tally():
 	var driver = heat.player.model
 	var t = heat.road.spec
 	mark_streak()
-	heat.coins=roundi(heat.coins*garage.perk("purse",1.0)*(1.25 if profile.difficulty==2 and mode!=Solo else 1.0))
+	heat.coins=roundi(heat.coins*garage.perk("purse",1.0))
 	if bounty:
 		profile.bounties[t.id]=true
-		heat.coins+=200
+		heat.coins+=Heat.BOUNTY
 	profile.cash += heat.coins
 	profile.hits += heat.player.hits
 	if mode==Solo:
 		var key = garage.ghost_key()
 		record = heat.time<profile.best.get(key,INF)
-		if record and garage.save_ghost(heat):profile.best[key]=heat.time
+		if record and garage.save_ghost(heat):
+			if not profile.best.has(key):
+				heat.coins=12
+				profile.cash+=heat.coins
+			profile.best[key]=heat.time
 	else:
 		profile.starts += 1
 		if heat.rank==1: profile.wins += 1
@@ -276,7 +318,7 @@ func tally():
 			champ = standings[0].car.racer==driver.racer
 			if champ:
 				profile.trophies+=1
-				profile.cash+=500
+				profile.cash+=Heat.CUP_PRIZE
 			profile.cup={}
 	if mode!=Solo:
 		# Apply wear to the actual race car before it can change hands.
@@ -301,6 +343,17 @@ func race_effects():
 			show_message("BOMB PICKUP   +1",0.85)
 			sound.play("pickup",-7.0,0.78)
 			buzz(16)
+		elif e[0]=="launch":
+			show_message("LOCK   /   "+heat.cars[e[3]].model.driver,1.15)
+			sound.play("uplink",-6.0)
+			buzz(22)
+		elif e[0]=="strike":
+			field.burst(e[1],"strike")
+			sound.play("blast",-3.0,0.78)
+			buzz(80)
+			shock=0.20
+			note_chain()
+			show_message("DIRECT HIT   /   "+heat.cars[e[3]].model.driver,1.25)
 		elif e[0]=="fuse":
 			if e[2]:
 				sound.play("beep",-7.0,0.72)
@@ -374,7 +427,7 @@ func flavor(was_rank):
 		for c in heat.cars:
 			if c.id==0:
 				continue
-			var gap=heat.road.loop_delta(heat.player.s,c.s)
+			var gap=c.s-heat.player.s
 			if gap<0.0 and gap>best:
 				best=gap
 				victim=c.model.driver if c.model.get("driver","")!="" else "#"+str(c.model.number)
@@ -405,7 +458,7 @@ func chase_line():
 	for c in heat.cars:
 		if c.id==0:
 			continue
-		var gap=heat.road.loop_delta(heat.player.s,c.s)
+		var gap=c.s-heat.player.s
 		if gap>6.0 and gap<ahead_d:
 			ahead_d=gap
 			ahead=c
@@ -443,10 +496,12 @@ func race_tick(dt):
 	var drift = held("drift")
 	var was_rank=heat.rank
 	var quiet=timer
-	heat.tick([steer,drift,fire,1.0],detonate)
+	heat.tick([steer,drift,fire,1.0],detonate,launch)
 	detonate=false
-	if not heat.solo and (heat.bombs!=profile.bombs or heat.steel_dirty):
+	launch=false
+	if not heat.solo and (heat.bombs!=profile.bombs or heat.missiles!=profile.missiles or heat.steel_dirty):
 		profile.bombs=heat.bombs
+		profile.missiles=heat.missiles
 		garage.save()
 	fire = false
 	race_effects()
@@ -458,9 +513,13 @@ func race_tick(dt):
 		if heat.player.get(t.metric,0)>=t.goal:
 			bounty=true
 			sound.play("buy",-6.0)
-			show_message("BOUNTY!   +$200",1.65)
+			show_message("BOUNTY!   +$%d"%Heat.BOUNTY,1.65)
 	field.step(dt)
-	if heat.complete: tally()
+	if heat.complete:
+		if demo.is_empty():tally()
+		else:
+			set_state("finish")
+			sound.play("finish")
 
 func held(key):
 	if touches.values().has(key): return true
@@ -509,7 +568,9 @@ func advance(dt):
 	timer=maxf(0,timer-dt)
 	shock=maxf(0,shock-dt)
 	if world.visible and state!="pause": camera(dt)
-	if state=="finish" and frame>1.6: set_state("result")
+	if state=="finish" and frame>1.6:
+		if demo.is_empty():set_state("result")
+		else:end_demo()
 	sound.mix(heat.player if heat else null,state=="race",not world.visible,dt)
 	ui.queue_redraw()
 
@@ -609,7 +670,7 @@ func action(key):
 			buzz(20)
 			sound.play("buy")
 			show_message("BOLTED ON!",0.9)
-		else:show_message("EARN CASH IN ANY RACE",1.25)
+		else:show_message("EARN CASH IN A HEAT",1.25)
 		return
 	match key:
 		"stripe":
@@ -628,6 +689,14 @@ func action(key):
 		"bomb_shop":
 			order=mini(1,garage.bomb_capacity())
 			set_state("bomb_shop")
+		"missile_order":
+			if garage.buy_missile():
+				order=mini(order,garage.bomb_capacity())
+				sound.play("buy")
+				buzz(22)
+				show_message("SATELLITE LINKED   /   %d IN STOCK"%profile.missiles)
+			else:
+				show_message("MISSILE RACK FULL" if profile.missiles>=garage.MISSILE_LIMIT else "NEED $%d FOR A MISSILE"%garage.MISSILE_PRICE)
 		"less","plus","five","max":
 			var n=garage.bomb_capacity()
 			if n>0:
@@ -691,7 +760,8 @@ func action(key):
 			if mode==Duel:set_state("events")
 			else:start_heat()
 		"retry":
-			if mode==Duel:forfeit()
+			if not demo.is_empty():test_drive(demo.index)
+			elif mode==Duel:forfeit()
 			else:start_heat(true)
 		"helpdone":
 			profile.help_seen=true
@@ -704,7 +774,8 @@ func action(key):
 			options_from=state
 			set_state("options")
 		"quit":
-			if mode==Duel and state=="pause":forfeit()
+			if not demo.is_empty():end_demo()
+			elif mode==Duel and state=="pause":forfeit()
 			else:set_state("events")
 		"home":set_state("home")
 		"resetcup":set_state("confirm")
@@ -713,13 +784,16 @@ func action(key):
 			garage.save()
 			set_state("events")
 		"audio","music","assist","buzz","zoom","difficulty":
-			if key=="difficulty":profile.difficulty=(profile.difficulty+1)%3
+			if key=="difficulty":
+				if options_from=="pause":
+					show_message("CHANGE PACE BETWEEN HEATS")
+					return
+				profile.difficulty=(profile.difficulty+1)%3
 			else: profile[key]=not profile[key]
 			sound.enabled=profile.audio
 			sound.music_on=profile.music
 			if heat and state=="options" and options_from=="pause":
 				heat.assist=profile.assist
-				heat.difficulty=profile.difficulty
 			if key=="buzz":buzz(35)
 			garage.save()
 
@@ -730,7 +804,7 @@ func forfeit():
 
 func back():
 	match state:
-		"touchlist","listing","workbench","cast","weld","watchlist","rivals":dealer.back()
+		"touchlist","catalog","listing","workbench","cast","weld","watchlist","rivals":dealer.back()
 		"race":set_state("pause")
 		"pause":set_state("race")
 		"custom":set_state("pause" if editing_heat else "garage")
@@ -740,7 +814,9 @@ func back():
 		"confirm","help","result":set_state("events")
 		"home":
 			if OS.has_feature("android"):get_tree().quit()
-		"finish":set_state("result")
+		"finish":
+			if demo.is_empty():set_state("result")
+			else:end_demo()
 		_:set_state("home")
 
 func hit_test(p):
@@ -767,8 +843,10 @@ func pointer(id,point,down,drag=false):
 		if down:
 			if key=="pause" and not drag:action("pause")
 			elif key=="zoom" and not drag:action("zoom")
-			elif key=="detonate":
-				if not drag and countdown<=0 and not heat.solo:detonate=true
+			elif key in ["detonate","launch"]:
+				if not drag and countdown<=0 and not heat.solo:
+					if key=="launch":launch=true
+					else:detonate=true
 			else:
 				if key=="nitro" and touches.get(id,"")!="nitro":fire=true
 				touches[id]=key
@@ -794,6 +872,8 @@ func _input(e):
 			KEY_ESCAPE:back()
 			KEY_SPACE:
 				if state=="race":fire=true
+			KEY_M:
+				if state=="race" and countdown<=0 and not heat.solo:launch=true
 			KEY_B:
 				if state=="race" and countdown<=0 and not heat.solo:detonate=true
 			KEY_P:
