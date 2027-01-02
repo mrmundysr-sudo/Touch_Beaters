@@ -209,14 +209,17 @@ func run():
 	app.set_state("result")
 	await photo("solo")
 	await satellite_run()
-	# Give the audio mixer time to release the last active voices before
-	# tearing down the entire test tree immediately after a results cue.
+	# Stop one-shot voices too. Disabling new effects does not stop a
+	# launch, impact or pickup already playing on the dummy audio thread.
 	app.sound.music_on=false
 	app.sound.enabled=false
 	app.sound.mix(null,false,false,0.05)
-	await create_timer(0.35).timeout
+	for voice in app.sound.voices:voice.stop()
+	await create_timer(0.45).timeout
 	app.queue_free()
 	await process_frame
+	app=null
+	await create_timer(0.15).timeout
 	quit()
 
 # Real physics and HUD frames at 20 fps. Drive the same heat in both aspect ratios.

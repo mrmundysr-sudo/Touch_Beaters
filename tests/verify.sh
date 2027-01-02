@@ -8,3 +8,4 @@ export HOME="$TMP_PROFILE"
 export XDG_CONFIG_HOME="$TMP_PROFILE/config"
 "${G:-godot}" --headless --script tests/gameplay.gd -- --smoke
 "${G:-godot}" --headless --script tests/orbital.gd -- --smoke
+"${G:-godot}" --headless --script tests/layouts.gd -- --smoke
