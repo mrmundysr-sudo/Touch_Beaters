@@ -86,6 +86,7 @@ func run():
 	app.action("pause")
 	app.action("quit")
 	app.action("m_section:0")
+	app.advance(2.0)
 	await photo("catalog_engines")
 	app.back()
 	app.action("m_ad:1")
@@ -141,7 +142,8 @@ func run():
 	app.action("pick15")
 	await photo("cherry")
 	app.action("custom")
-	app.garage.set_number("007")
+	app.number_input.text="007"
+	app.number_input.text_changed.emit("007")
 	app.garage.set_paint("22bbbe")
 	await photo("custom_chevy")
 	app.back()

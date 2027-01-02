@@ -10,9 +10,9 @@ Use the same path and image format to replace an asset. Leave its Godot import m
 | --- | --- |
 | `art/title.webp` | A 2:1 landscape cover with the logo in the top left. Leave the lower left clear for controls. |
 | `art/icon.png` | Opaque 1024 px square with the subject away from the corners |
-| `art/cars/card0.webp` through `card4.webp` | Square garage portraits, roughly 512 px. Leave space for the number at top left. |
+| Numbered and named `art/cars/card*.webp` portraits | Square garage portraits, roughly 512 px. Leave space for the number at top left. |
 | `art/cars/card5.webp` | Golden Piston artwork for the winner. This file is reserved. |
-| `art/cars/roof0.webp` through `roof4.webp` | Transparent, tightly cropped overhead bodies. Point the nose up and center the car. Keep its proportions. Aim for 350–480 px high for the lineup. Enable mipmaps. |
+| All `art/cars/roof*.webp` bodies | Transparent, tightly cropped overhead bodies. Point the nose up and center the car. Keep its proportions. Aim for 350–480 px high for the lineup. Enable mipmaps. |
 | `art/towns/view0.webp` through `view12.webp` | Panoramic town illustrations. The same file appears in race selection and on the horizon. |
 | `art/props/sheet.webp` | Transparent square atlas with a 4 by 4 grid in row order, indexed from zero |
 | `art/props/tour.webp` | Transparent 4 by 4 atlas with two town props per new stop, indexed 16 to 31 |
@@ -45,6 +45,13 @@ The editor renders two textures when the driver changes the paint or number. Aft
 The garage stores the shared stock, caps purchases at 99 and charges in-game cash. `game/heat.gd` defines the radius, cooldown, stun duration and random pickup placement. Each half of a lap gets one shared charge. It moves 6.5 to 10 seconds after collection or expiry. The nearest eligible car wins a contested pickup. A rival holds one at a time, signals an attack with a fuse, then checks range again. During recovery a driver gets another 1.65 seconds of blast immunity. Ghost Run skips bomb simulation.
 
 The kit table in `game/armor.gd` controls mass, drag, mitigation and wear. The heat holds the garage plate dictionary by reference. A blast marks it dirty so `main.gd` saves the new condition before the result. Drivers may have `weld`, `wear` or `recover` multipliers. Prices are rounded to the nearest $5.
+
+### Satellite and race tuning
+
+- The weapon lock uses cumulative distance on the unwrapped road. Only a rival leading at the moment of launch is eligible. Store its grid ID for the flight. Keep damage in `Heat.stall` and eligibility in `Heat.protected_from_hit` so both weapons share armor, fuse interruption and recovery.
+- A new garage receives one missile when profile defaults merge. The flight clock advances at 60 Hz. Any stock or steel change saves on its physics tick. The HUD uses the fixed thumb positions and adapts the space between them to fit the missile and speedometer or map.
+- For a repeatable comparison run `godot --headless --script tests/balance.gd`. It runs the fastest starter on 13 tracks at each pace, with a seven-win record in ten starts, two bombs, and no missiles. Compare the same seeds and inputs. Report simulated wins separately from player feedback. The printed amount includes pace and stunts, before bounties, stakes or driver bonuses.
+- Catalog test laps hold a separate stock heat and restore the previous result on return. They must never call `tally()`. See `tests/orbital.gd` for isolation and fit checks.
 
 ## Add a driver, part, problem or seller
 

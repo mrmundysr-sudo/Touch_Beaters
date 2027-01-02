@@ -58,6 +58,28 @@ jobs:
           name: Touch-Beaters-Android-APK
           path: build/Touch-Beaters-arm64.apk
           if-no-files-found: error
+      # A fresh CI signing key cannot update a previous debug install.
+      # A separate ID lets testers keep their regular app and its garage.
+      - name: Export a side-by-side ARM64 playtest
+        if: github.ref == 'refs/heads/codex/orbital-outlaws'
+        run: |
+          set -euo pipefail
+          cp export_presets.cfg "$RUNNER_TEMP/standard.cfg"
+          sed -i 's|^package/unique_name=.*|package/unique_name="com.mundymorningstudios.touchbeaters.orbital"|; s|^package/name=.*|package/name="Beaters Orbital"|' export_presets.cfg
+          apk="$PWD/build/Touch-Beaters-0.4.0-Playtest-arm64.apk"
+          godot --headless --export-debug Android "$apk"
+          mv "$RUNNER_TEMP/standard.cfg" export_presets.cfg
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='com.mundymorningstudios.touchbeaters.orbital'" "$RUNNER_TEMP/badging.txt"
+      - uses: actions/upload-artifact@v6
+        if: github.ref == 'refs/heads/codex/orbital-outlaws'
+        with:
+          name: Touch-Beaters-Playtest
+          path: build/Touch-Beaters-0.4.0-Playtest-arm64.apk
+          if-no-files-found: error
       - name: Create an x86_64 build for testing
         run: |
           sed -i 's|architectures/arm64-v8a=true|architectures/arm64-v8a=false|;s|architectures/x86_64=false|architectures/x86_64=true|' export_presets.cfg

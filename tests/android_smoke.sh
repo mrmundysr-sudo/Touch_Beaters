@@ -38,8 +38,28 @@ for backend in lavapipe host swangle; do
     adb logcat -c
     adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
     sleep 18
-    adb shell dumpsys window | grep 'mCurrentFocus' || true
+    # Some fresh Pixel AVDs leave a launcher ANR over a running game.
+    # Only dismiss that specific system launcher on this disposable emulator.
+    # An ANR from the app under test must still fail the job.
+    for attempt in {1..10}; do
+      focus=$(adb shell dumpsys window | grep 'mCurrentFocus' || true)
+      echo "$focus"
+      if [[ "$focus" == *"Application Not Responding: com.google.android.apps.nexuslauncher}"* ]]; then
+        adb exec-out screencap -p > "$qa/launcher-dialog.png"
+        adb shell am force-stop com.google.android.apps.nexuslauncher
+      elif [[ "$focus" == *"Application Not Responding: $PACKAGE"* ]]; then
+        echo "Touch Beaters is not responding"
+        exit 1
+      elif [[ "$focus" == *"$PACKAGE/"* ]]; then
+        break
+      fi
+      sleep 3
+    done
     adb exec-out screencap -p > "$qa/menu.png"
+    if [[ "$focus" != *"$PACKAGE/"* ]]; then
+      echo "Game did not receive focus"
+      exit 1
+    fi
     if adb logcat -d -s godot:E | grep 'Program linking failed'; then
       echo "Renderer unsupported on this virtual device. Retrying."
     else
